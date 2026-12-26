@@ -33,6 +33,9 @@
     ],
     "category": "Productivity",
     "shortDescription": "Tu espacio de trabajo personal con IA",
-    "longDescription": "OCTOPUS reúne tus proyectos, ideas y herramientas en una aplicación de escritorio."
+    "longDescription": "OCTOPUS reúne tus proyectos, ideas y herramientas en una aplicación de escritorio.",
+    "icon": [
+      "icons/icon.ico"
+    ]
   }
 }
