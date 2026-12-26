@@ -36,7 +36,8 @@
     "longDescription": "OCTOPUS reúne tus proyectos, ideas y herramientas en una aplicación de escritorio.",
     "icon": [
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": true
   },
   "plugins": {
     "updater": {
