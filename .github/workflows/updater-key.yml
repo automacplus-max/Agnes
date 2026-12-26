@@ -1,0 +1,70 @@
+name: OCTOPUS updater signing key
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/updater-key.yml"
+      - "src-tauri/tauri.conf.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    if: contains(github.event.head_commit.message, 'Configure updater signing') || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check whether key is needed
+        id: check
+        shell: pwsh
+        run: |
+          $config = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          if ($config.plugins.updater.pubkey -eq "PUBLIC_KEY_REQUIRED") {
+            "needed=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "needed=false" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Setup Node
+        if: steps.check.outputs.needed == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        if: steps.check.outputs.needed == 'true'
+        run: npm install
+
+      - name: Generate signing key pair
+        if: steps.check.outputs.needed == 'true'
+        shell: pwsh
+        run: npm run tauri signer generate -- --ci -w octopus-updater.key
+
+      - name: Set public key in app configuration
+        if: steps.check.outputs.needed == 'true'
+        shell: pwsh
+        run: |
+          $config = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          $config.plugins.updater.pubkey = (Get-Content octopus-updater.key.pub -Raw).Trim()
+          $config | ConvertTo-Json -Depth 30 | Set-Content src-tauri/tauri.conf.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src-tauri/tauri.conf.json
+          git commit -m "Configure updater signing public key"
+          git push
+
+      - name: Store private signing key for owner
+        if: steps.check.outputs.needed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: OCTOPUS-UPDATER-PRIVATE-KEY
+          path: octopus-updater.key
+          retention-days: 7
+          if-no-files-found: error
