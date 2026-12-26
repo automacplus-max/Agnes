@@ -1,4 +1,4 @@
-name: OCTOPUS Windows build
+name: OCTOPUS Windows build and updater releases
 
 on:
   push:
@@ -12,9 +12,18 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Verify updater signing key is configured
+        if: env.TAURI_SIGNING_PRIVATE_KEY == ''
+        shell: pwsh
+        run: |
+          Write-Error "Falta el secreto TAURI_SIGNING_PRIVATE_KEY. Descargá OCTOPUS-UPDATER-PRIVATE-KEY desde el workflow OCTOPUS updater signing key y guardá su contenido como secreto del repositorio."
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -29,30 +38,34 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Build Windows app
+      - name: Build preview installers
+        if: startsWith(github.ref, 'refs/heads/')
         run: npm run tauri build
 
-      - name: Upload Windows preview installers
-        if: github.ref == 'refs/heads/main'
+      - name: Upload signed preview installers
+        if: startsWith(github.ref, 'refs/heads/')
         uses: actions/upload-artifact@v4
         with:
           name: OCTOPUS-Windows-preview
           path: |
             src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/nsis/*.sig
             src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/msi/*.sig
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish versioned release
+      - name: Publish signed updater release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          name: OCTOPUS ${{ github.ref_name }}
-          body: "Nueva versión de OCTOPUS para Windows."
-          draft: false
+          tagName: ${{ github.ref_name }}
+          releaseName: OCTOPUS ${{ github.ref_name }}
+          releaseBody: "Actualización oficial de OCTOPUS para Windows."
+          releaseDraft: false
           prerelease: false
-          files: |
-            src-tauri/target/release/bundle/nsis/*.exe
-            src-tauri/target/release/bundle/msi/*.msi
+          args: --bundles nsis,msi
