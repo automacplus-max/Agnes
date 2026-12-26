@@ -38,10 +38,34 @@ function editItem(key,id){editing={key,id};current=Object.keys(config).find(k=>c
 function removeItem(key,id){if(!confirm('¿Eliminar este elemento?'))return;data[key]=data[key].filter(x=>x.id!==id);save();render();toast('Elemento eliminado')}
 function toggleTask(id){let t=data.tasks.find(x=>x.id===id);t.done=!t.done;save();render()}
 function log(text){data.activity.unshift({text,date:new Date().toLocaleString('es-UY')});data.activity=data.activity.slice(0,30)}
-function settings(){document.getElementById('view').innerHTML='<p class="eyebrow">PREFERENCIAS</p><h1 class="title">Configuración</h1><p class="sub">Administrá tus datos y el comportamiento de OCTOPUS.</p><div class="tile"><b>Datos y privacidad</b><p>Tu información de trabajo se guarda localmente en este dispositivo y no se envía a un servidor.</p><button class="secondary" onclick="backup()">Exportar copia de seguridad</button> <label class="secondary" style="display:inline-block;cursor:pointer">Importar copia<input type="file" accept="application/json" style="display:none" onchange="restore(event)"></label></div><div class="tile" style="margin-top:12px"><b>Acerca de OCTOPUS</b><p>Versión 0.2.0<br>Aplicación de escritorio para Windows.<br>Interfaz local con gestión de proyectos, ideas, tareas y biblioteca.</p></div><div class="tile" style="margin-top:12px"><b>Inteligencia artificial</b><p>La conexión a un proveedor de IA todavía no está activada. Para habilitarla hace falta definir proveedor, manejo seguro de credenciales y permisos de acciones.</p></div><div class="tile" style="margin-top:12px"><b>Restablecer espacio</b><p>Elimina todos los datos locales. Exportá una copia antes de continuar.</p><button class="danger" onclick="resetData()">Borrar todos los datos</button></div>'}
+function settings(){document.getElementById('view').innerHTML='<p class="eyebrow">PREFERENCIAS</p><h1 class="title">Configuración</h1><p class="sub">Administrá tus datos y el comportamiento de OCTOPUS.</p><div class="tile"><b>Datos y privacidad</b><p>Tu información de trabajo se guarda localmente en este dispositivo y no se envía a un servidor.</p><button class="secondary" onclick="backup()">Exportar copia de seguridad</button> <label class="secondary" style="display:inline-block;cursor:pointer">Importar copia<input type="file" accept="application/json" style="display:none" onchange="restore(event)"></label></div><div class="tile" style="margin-top:12px"><b>Actualizaciones</b><p id="updateStatus">Podés buscar una nueva versión de OCTOPUS desde acá. Las actualizaciones se descargan e instalan sin reinstalar manualmente.</p><button class="primary" id="checkUpdateBtn" onclick="checkForUpdates()">Buscar actualizaciones</button><div id="updateProgress" class="small" style="margin-top:10px"></div></div><div class="tile" style="margin-top:12px"><b>Acerca de OCTOPUS</b><p>Versión 0.2.0<br>Aplicación de escritorio para Windows.<br>Interfaz local con gestión de proyectos, ideas, tareas y biblioteca.</p></div><div class="tile" style="margin-top:12px"><b>Inteligencia artificial</b><p>La conexión a un proveedor de IA todavía no está activada. Para habilitarla hace falta definir proveedor, manejo seguro de credenciales y permisos de acciones.</p></div><div class="tile" style="margin-top:12px"><b>Restablecer espacio</b><p>Elimina todos los datos locales. Exportá una copia antes de continuar.</p><button class="danger" onclick="resetData()">Borrar todos los datos</button></div>'}
 function backup(){let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='octopus-backup.json';a.click();URL.revokeObjectURL(a.href);toast('Copia de seguridad preparada')}
 function restore(e){let file=e.target.files[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);data={...fresh(),...d};save();go('Inicio');toast('Copia restaurada')}catch{toast('El archivo no es válido')}};r.readAsText(file)}
 function resetData(){if(!confirm('Esto eliminará todos los datos locales de OCTOPUS. ¿Continuar?'))return;data=fresh();save();go('Inicio');toast('Espacio restablecido')}
 function quickCapture(){let p=document.getElementById('prompt'),v=p.value.trim();if(!v)return;data.notes.unshift({id:crypto.randomUUID(),name:v,description:'Captura rápida',created:new Date().toISOString()});log('Captura rápida guardada');save();p.value='';let c=document.getElementById('chat'),m=document.createElement('p');m.className='bubble ai';m.textContent='Guardé tu captura en el espacio de notas. Podés consultarla desde el inicio y los datos quedan guardados en este dispositivo.';c.append(m);c.scrollTop=c.scrollHeight;toast('Captura guardada')}
 nav();render();updateInspector();
+async function checkForUpdates(){
+ const btn=document.getElementById('checkUpdateBtn'),status=document.getElementById('updateStatus'),progress=document.getElementById('updateProgress');
+ btn.disabled=true;btn.textContent='Buscando...';status.textContent='Conectando con el servidor de actualizaciones.';
+ try{
+  const {check}=await import('@tauri-apps/plugin-updater');
+  const update=await check();
+  if(!update){status.textContent='Ya tenés la última versión disponible.';progress.textContent='Versión instalada: 0.2.0';return}
+  status.textContent='Nueva versión disponible: '+update.version;
+  progress.textContent='Preparando descarga e instalación...';
+  await update.downloadAndInstall(event=>{
+   if(event.event==='Started')progress.textContent='Descargando actualización...';
+   if(event.event==='Progress')progress.textContent='Descargando actualización ('+Math.round(event.data.chunkLength/1024)+' KB recibidos en este bloque).';
+   if(event.event==='Finished')progress.textContent='Descarga completa. Instalando...';
+  });
+  status.textContent='Actualización instalada. Reiniciando OCTOPUS...';
+  const {relaunch}=await import('@tauri-apps/plugin-process');
+  await relaunch();
+ }catch(err){
+  const message=String(err);
+  status.textContent=message.includes('PUBLIC_KEY_REQUIRED')||message.toLowerCase().includes('public key')?'El sistema de actualizaciones está instalado, pero falta configurar la clave pública de firma.':'No se pudo completar la actualización.';
+  progress.textContent=message;
+ }finally{btn.disabled=false;btn.textContent='Buscar actualizaciones'}
+}
+
 </script></body></html>
