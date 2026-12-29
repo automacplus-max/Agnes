@@ -41,6 +41,7 @@ for(const url of ['http://127.0.0.1:4173/Octopus/',pathToFileURL('Agnes.html').h
 for(const disableCanvas of [false,true]){
  const page=await browser.newPage()
  page.setDefaultTimeout(5000)
+ await page.goto('http://127.0.0.1:4173/Octopus/')
  await page.setContent('<iframe sandbox="allow-scripts" style="width:900px;height:680px"></iframe>')
  const html=readFileSync('Agnes.html','utf8')
  await page.locator('iframe').evaluate((el,src)=>el.srcdoc=src,disableCanvas?html.replace('<body>','<body><script>HTMLCanvasElement.prototype.getContext=()=>null</script>'):html)
