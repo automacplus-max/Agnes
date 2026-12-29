@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "OCTOPUS",
-  "version": "0.3.0",
+  "productName": "Agnes",
+  "version": "0.4.0",
   "identifier": "com.octopus.workspace",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "OCTOPUS",
+        "title": "Agnes",
         "width": 1440,
         "height": 900,
         "minWidth": 980,
@@ -33,7 +33,7 @@
     ],
     "category": "Productivity",
     "shortDescription": "Tu espacio de trabajo personal con IA",
-    "longDescription": "OCTOPUS reúne tus proyectos, ideas y herramientas en una aplicación de escritorio.",
+    "longDescription": "Agnes reúne tus proyectos, ideas y herramientas en una aplicación de escritorio.",
     "icon": [
       "icons/icon.ico"
     ],
