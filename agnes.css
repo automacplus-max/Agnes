@@ -49,3 +49,11 @@ body{background:#5e3621}
 .head,.toolbar{border-bottom:3px double #d9b370}
 .composer .small{color:#132e44}
 @media(max-width:800px){#gate{grid-template-columns:1fr;padding:21px}#login{padding:40px 7%;min-height:555px}.signature.mobile{margin:0 0 26px;font-size:23px}.signature.mobile img{background:#132d43;border-radius:50%;padding:4px;width:40px}#workspace{padding:8px}}
+
+:root{--walnut:var(--grain),linear-gradient(95deg,#150c09,#402316 18%,#27110d 35%,#46271a 67%,#1b0f0c);--oak:var(--grain),linear-gradient(95deg,#301910,#623920 22%,#3c2013 44%,#58311d 75%,#25110b)}
+.editor,.editor label,.editor .section-title,.composer .small{color:#fff1d9}
+.panel{box-shadow:0 0 0 3px #1d0e09,0 0 0 4px #754b2d,0 6px 15px #100803bb}
+.navbtn{background:#29170ebd;border-color:#946743;color:#f9e6c7}
+.navbtn.active{border-color:#edc689;color:#fff}
+#sync{max-width:155px}
+.editor input,.editor textarea{background:#fffaf3;color:#172b3e}
