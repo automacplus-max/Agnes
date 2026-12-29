@@ -6,11 +6,11 @@
 <main>
 <h1>AGNES</h1>
 <div id="messages" role="log" aria-label="Conversación" hidden></div>
-<form id="composer">
-<textarea aria-label="Mensaje para Agnes" id="prompt" rows="1" placeholder="Pregúntale a Agnes…" maxlength="60000" autofocus></textarea>
-<button id="send" aria-label="Enviar" title="Enviar" disabled><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
-</form>
-<div id="status" role="status"></div>
+<div id="composer" role="group" aria-label="Escribir mensaje">
+<textarea aria-label="Mensaje para Agnes" id="prompt" rows="1" enterkeyhint="send" placeholder="Pregúntale a Agnes…" maxlength="60000" autofocus></textarea>
+<button id="send" aria-label="Enviar" title="Enviar" type="button"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+</div>
+<div id="status" role="status">Si este aviso permanece, descarga el archivo y ábrelo directamente en Chrome o Edge. Esta vista no inició el chat.</div>
 <button id="clear" hidden>Nueva conversación</button>
 </main>
 <div id="tools"><button id="example">Probar con «Hola»</button><button id="bridge">Usar ChatGPT</button></div>

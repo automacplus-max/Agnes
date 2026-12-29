@@ -16,7 +16,7 @@ textarea::placeholder{color:#bdcbd7}
 button{border:none;cursor:pointer;background:transparent;padding:10px}
 #send,.gold{background:#edd3a1;color:#102840}
 #send{border-radius:50%;display:grid;place-items:center;width:44px;height:44px;padding:0;transition:background .3s}
-#send:disabled{cursor:default;background:#d0ba93}
+#send.empty{cursor:default;background:#d0ba93}
 #send svg{width:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #send:not(:disabled):hover,.gold:hover{background:#ffe6b6}
 #status,#clear{font-size:13px;text-align:center;color:#f6e5c6}
@@ -28,7 +28,7 @@ h1{bottom:calc(100% + 28px);font-size:clamp(33px,4vw,51px)}
 #composer{border-color:#dbdaec42;gap:9px;padding:7px 8px 7px 19px;border-radius:25px;box-shadow:0 7px 24px #06142642;min-height:48px}
 #send{width:32px;height:32px;flex-shrink:0}
 #send svg{width:18px}
-#send:disabled{background:#c9d5df55;color:#f1f5fa}
+#send.empty{background:#c9d5df55;color:#f1f5fa}
 textarea{font-size:15px;line-height:22px}
 #tools,#transfer{display:flex;justify-content:center;align-items:center;position:absolute;left:50%;transform:translateX(-50%);width:96%;gap:9px;z-index:2}
 #tools{bottom:4dvh}#transfer{bottom:10px}

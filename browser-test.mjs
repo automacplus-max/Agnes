@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs'
 import {chromium} from 'playwright-core'
 import {preview} from 'vite'
 import {pathToFileURL} from 'node:url'
@@ -36,5 +37,24 @@ for(const url of ['http://127.0.0.1:4173/Octopus/',pathToFileURL('Agnes.html').h
  await p.locator('article.assistant').getByText('Respuesta manual').or(p.locator('article.assistant')).first().waitFor()
  assert.equal(await p.locator('article.assistant').innerText(),'Respuesta manual')
  await p.close()
+}
+for(const disableCanvas of [false,true]){
+ const page=await browser.newPage()
+ page.setDefaultTimeout(5000)
+ await page.setContent('<iframe sandbox="allow-scripts" style="width:900px;height:680px"></iframe>')
+ const html=readFileSync('Agnes.html','utf8')
+ await page.locator('iframe').evaluate((el,src)=>el.srcdoc=src,disableCanvas?html.replace('<body>','<body><script>HTMLCanvasElement.prototype.getContext=()=>null</script>'):html)
+ const frame=page.frameLocator('iframe')
+ const field=frame.locator('#prompt')
+ await field.fill('Hola')
+ await field.press('Enter')
+ await frame.locator('article.assistant').first().waitFor()
+ await field.fill('Chau')
+ await frame.locator('#send').click()
+ assert.equal(await frame.locator('article.assistant').count(),2)
+ await field.fill('Texto')
+ await field.press('Shift+Enter')
+ assert.equal(await frame.locator('article.assistant').count(),2)
+ await page.close()
 }
 }finally{await browser.close();server.httpServer.close()}

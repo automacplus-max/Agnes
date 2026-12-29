@@ -1,5 +1,88 @@
 const $=s=>document.querySelector(s)
-const canvas=$('canvas'),ctx=canvas.getContext('2d'),reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const reduced=window.matchMedia?window.matchMedia('(prefers-reduced-motion: reduce)'):{matches:false}
+const input=$('#prompt'),send=$('#send'),log=$('#messages'),statusBox=$('#status'),form=$('#composer')
+let manual=false,replying=false,latest=''
+function fit(){
+ input.style.height='auto';input.style.height=input.scrollHeight+'px'
+ send.classList.toggle('empty',!input.value.trim())
+}
+input.oninput=fit
+input.addEventListener('keydown',e=>{
+ if((e.key==='Enter'||e.keyCode===13)&&!e.shiftKey&&!e.isComposing){
+  e.preventDefault()
+  sendMessage()
+ }
+})
+input.addEventListener('beforeinput',e=>{
+ if(e.inputType==='insertParagraph'&&!e.isComposing){e.preventDefault();sendMessage()}
+})
+send.addEventListener('click',sendMessage)
+function append(role,content){
+ const item=document.createElement('article')
+ item.className=role;item.textContent=content
+ log.append(item);log.scrollTop=log.scrollHeight
+ return item
+}
+function start(){
+ if(document.body.classList.contains('talking'))return
+ const before=form.getBoundingClientRect()
+ document.body.classList.add('talking')
+ log.hidden=$('#clear').hidden=false;$('#tools').hidden=true
+ $('#transfer').hidden=!manual
+ statusBox.textContent=manual?'Intercambio manual con ChatGPT':'Demostración · Respuestas de ejemplo'
+ fit()
+ const after=form.getBoundingClientRect()
+ try{if(!reduced.matches&&form.animate)form.animate([{transform:'translateY('+(before.top-after.top)+'px)',width:before.width+'px',alignSelf:'center'},{transform:'translateY(0)',width:after.width+'px',alignSelf:'center'}],{duration:430,easing:'cubic-bezier(.2,.7,.2,1)'})}catch{}
+}
+function mode(value){
+ manual=value;document.body.classList.toggle('manual',value)
+ $('#bridge').textContent=value?'Volver a la prueba':'Usar ChatGPT'
+ $('#example').hidden=value
+ statusBox.textContent=value?'Intercambio manual. Copia tu mensaje en este chat de ChatGPT y pega la respuesta en Agnes.':''
+ input.focus()
+}
+$('#bridge').onclick=()=>mode(!manual)
+function pasteMode(value){
+ replying=value
+ input.placeholder=value?'Pega aquí la respuesta de ChatGPT…':'Pregúntale a Agnes…'
+ $('#reply').textContent=value?'Cancelar':'Pegar respuesta'
+ send.setAttribute('aria-label',value?'Añadir respuesta':'Enviar')
+}
+$('#clear').onclick=()=>{
+ latest='';log.replaceChildren()
+ log.hidden=$('#clear').hidden=$('#transfer').hidden=true;$('#tools').hidden=false
+ document.body.classList.remove('talking')
+ input.value='';pasteMode(false);mode(manual);fit()
+}
+const demoAnswer='Mensaje recibido. Esta es una respuesta de prueba.'
+$('#example').onclick=()=>{
+ if(!input.value.trim())input.value='Hola'
+ sendMessage()
+}
+function sendMessage(){
+ const text=input.value.trim()
+ if(!text){input.focus();return}
+ input.value='';fit();start()
+ if(replying){append('assistant',text);pasteMode(false);statusBox.textContent='Respuesta añadida manualmente';input.focus();return}
+ latest=text;append('user',text)
+ if(manual){statusBox.textContent='Copia el mensaje, envíalo en ChatGPT y vuelve para pegar la respuesta.'}
+ else append('assistant',demoAnswer)
+ input.focus()
+}
+$('#copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText(latest);statusBox.textContent='Mensaje copiado. Pégalo en la conversación de ChatGPT que quieras usar.'}
+ catch{const selection=getSelection();const range=document.createRange();range.selectNodeContents([...log.querySelectorAll('.user')].at(-1));selection.removeAllRanges();selection.addRange(range);statusBox.textContent='Texto seleccionado. Usa Ctrl+C para copiarlo.'}
+}
+$('#reply').onclick=()=>{
+ if(input.value.trim()){statusBox.textContent='Deja el campo vacío antes de cambiar de modo.';return}
+ pasteMode(!replying);input.focus()
+ statusBox.textContent=replying?'Pega con Ctrl+V y pulsa Enter para añadir la respuesta.':'Intercambio manual'
+}
+
+fit()
+statusBox.textContent=''
+function startBackground(){
+const canvas=$('canvas'),ctx=canvas.getContext('2d')
 const meridians=[...document.querySelectorAll('.longitude')]
 const satellites=[0,1].map(i=>{
  const dot=document.createElementNS('http://www.w3.org/2000/svg','circle')
@@ -54,72 +137,6 @@ function draw(t){
 }
 function tick(t){if(!reduced.matches&&t-last>40){last=t;draw(t)}requestAnimationFrame(tick)}
 resize();addEventListener('resize',resize);requestAnimationFrame(tick)
-const input=$('#prompt'),send=$('#send'),log=$('#messages'),statusBox=$('#status'),form=$('#composer')
-let manual=false,replying=false,latest=''
-function fit(){
- input.style.height='auto';input.style.height=input.scrollHeight+'px'
- send.disabled=!input.value.trim()
+
 }
-input.oninput=fit
-input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit()}}
-function append(role,content){
- const item=document.createElement('article')
- item.className=role;item.textContent=content
- log.append(item);log.scrollTop=log.scrollHeight
- return item
-}
-function start(){
- if(document.body.classList.contains('talking'))return
- const before=form.getBoundingClientRect()
- document.body.classList.add('talking')
- log.hidden=$('#clear').hidden=false;$('#tools').hidden=true
- $('#transfer').hidden=!manual
- statusBox.textContent=manual?'Intercambio manual con ChatGPT':'Demostración · Respuestas de ejemplo'
- fit()
- const after=form.getBoundingClientRect()
- if(!reduced.matches&&form.animate)form.animate([{transform:'translateY('+(before.top-after.top)+'px)',width:before.width+'px',alignSelf:'center'},{transform:'translateY(0)',width:after.width+'px',alignSelf:'center'}],{duration:430,easing:'cubic-bezier(.2,.7,.2,1)'})
-}
-function mode(value){
- manual=value;document.body.classList.toggle('manual',value)
- $('#bridge').textContent=value?'Volver a la prueba':'Usar ChatGPT'
- $('#example').hidden=value
- statusBox.textContent=value?'Intercambio manual. Copia tu mensaje en este chat de ChatGPT y pega la respuesta en Agnes.':''
- input.focus()
-}
-$('#bridge').onclick=()=>mode(!manual)
-function pasteMode(value){
- replying=value
- input.placeholder=value?'Pega aquí la respuesta de ChatGPT…':'Pregúntale a Agnes…'
- $('#reply').textContent=value?'Cancelar':'Pegar respuesta'
- send.setAttribute('aria-label',value?'Añadir respuesta':'Enviar')
-}
-$('#clear').onclick=()=>{
- latest='';log.replaceChildren()
- log.hidden=$('#clear').hidden=$('#transfer').hidden=true;$('#tools').hidden=false
- document.body.classList.remove('talking')
- input.value='';pasteMode(false);mode(manual);fit()
-}
-const demoAnswer='Mensaje recibido. Esta es una respuesta de prueba.'
-$('#example').onclick=()=>{
- if(!input.value.trim())input.value='Hola'
- fit();form.requestSubmit()
-}
-form.onsubmit=e=>{
- e.preventDefault();const text=input.value.trim()
- if(!text)return
- input.value='';fit();start()
- if(replying){append('assistant',text);pasteMode(false);statusBox.textContent='Respuesta añadida manualmente';input.focus();return}
- latest=text;append('user',text)
- if(manual){statusBox.textContent='Copia el mensaje, envíalo en ChatGPT y vuelve para pegar la respuesta.'}
- else append('assistant',demoAnswer)
- input.focus()
-}
-$('#copy').onclick=async()=>{
- try{await navigator.clipboard.writeText(latest);statusBox.textContent='Mensaje copiado. Pégalo en la conversación de ChatGPT que quieras usar.'}
- catch{const selection=getSelection();const range=document.createRange();range.selectNodeContents([...log.querySelectorAll('.user')].at(-1));selection.removeAllRanges();selection.addRange(range);statusBox.textContent='Texto seleccionado. Usa Ctrl+C para copiarlo.'}
-}
-$('#reply').onclick=()=>{
- if(input.value.trim()){statusBox.textContent='Deja el campo vacío antes de cambiar de modo.';return}
- pasteMode(!replying);input.focus()
- statusBox.textContent=replying?'Pega con Ctrl+V y pulsa Enter para añadir la respuesta.':'Intercambio manual'
-}
+try{startBackground()}catch(err){console.warn('Agnes: fondo estático',err)}
