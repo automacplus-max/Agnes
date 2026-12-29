@@ -11,28 +11,22 @@ permissions:
 
 concurrency:
   group: octopus-windows-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: windows-latest
-    env:
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Verify updater signing key is configured
-        if: startsWith(github.ref, 'refs/tags/') && env.TAURI_SIGNING_PRIVATE_KEY == ''
-        shell: pwsh
-        run: |
-          Write-Error "Falta el secreto TAURI_SIGNING_PRIVATE_KEY. Descargá OCTOPUS-UPDATER-PRIVATE-KEY desde el workflow OCTOPUS updater signing key y guardá su contenido como secreto del repositorio."
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 20
+
+      - name: Test encrypted workspace and chat
+        run: node test.mjs
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -42,9 +36,18 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Build preview installers
+      - name: Build portable Windows app
         if: startsWith(github.ref, 'refs/heads/')
         run: npm run tauri build -- --no-bundle
+
+      - name: Smoke test Windows executable
+        if: startsWith(github.ref, 'refs/heads/')
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath .\src-tauri\target\release\octopus.exe -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 8
+          if ($app.HasExited) { throw "Octopus exited unexpectedly" }
+          $app.Kill()
 
       - name: Upload portable executable
         if: startsWith(github.ref, 'refs/heads/')
@@ -55,10 +58,23 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Configure trusted public key for signed installers
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
+        shell: pwsh
+        run: |
+          if (!$env:PUBLIC_KEY) { throw "Missing trusted public key" }
+          $config = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          $config.plugins.updater.pubkey = $env:PUBLIC_KEY
+          $config | ConvertTo-Json -Depth 30 | Set-Content src-tauri/tauri.conf.json
+
       - name: Publish signed updater release
         if: startsWith(github.ref, 'refs/tags/')
         uses: tauri-apps/tauri-action@v0
         env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

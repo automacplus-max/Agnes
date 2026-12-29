@@ -18,6 +18,7 @@ function validate(x){
   if(!Array.isArray(x[k]))throw Error()
   out[k]=x[k].map(i=>{
    if(!i||typeof i!=='object')throw Error()
+   if(k==='threads'){if(!Array.isArray(i))throw Error();return validate({projects:[],messages:i}).messages}
    if(k==='messages'){if(!['user','assistant'].includes(i.role)||typeof i.content!=='string')throw Error();return {role:i.role,content:i.content}}
    if(k==='activity')return {date:String(i.date),text:String(i.text)}
    if(typeof i.name!=='string')throw Error()
@@ -70,13 +71,22 @@ function save(){
  })
  return chain
 }
-function lock(){if(!pending&&!failed)location.reload();else alert('Hay cambios sin guardar. Pulsa el estado de guardado para reintentar.')}
+function lock(){if(!pending&&!failed){document.body.hidden=true;location.reload()};else alert('Hay cambios sin guardar. Pulsa el estado de guardado para reintentar.')}
 for(const event of ['keydown','pointerdown','wheel','input'])window.addEventListener(event,()=>last=Date.now())
 setInterval(async()=>{
  if(!active)return
  if(Date.now()-last>600000||!await invoke('present').catch(()=>false)){active=false;document.body.hidden=true;location.reload()}
 },1000)
+function switchThread(index){
+ if(asking){chat();return}
+ const previous=data.messages
+ data.messages=index<0?[]:data.threads.splice(index,1)[0]
+ if(previous.length)data.threads.unshift(previous)
+ $('prompt').value='';chat();save()
+}
 function chat(){
+ $('threads').innerHTML='<option value="-2">'+esc(data.messages[0]?.content.slice(0,42)||'Conversación actual')+'</option>'+data.threads.map((t,i)=>'<option value="'+i+'">'+esc(t[0]?.content.slice(0,42)||'Conversación')+'</option>').join('')
+
  $('chat').innerHTML=data.messages.length?data.messages.map(m=>'<div class="bubble ai"><strong>'+(m.role==='user'?'Tú':'Octopus')+'</strong><p style="white-space:pre-wrap">'+esc(m.content)+'</p></div>').join(''):'<p class="eyebrow">ASISTENTE</p><p class="bubble ai">Guarda una nota local o configura tu clave de OpenAI para conversar. Puedes incluir tus recuerdos al enviar.</p>'
  $('chat').scrollTop=$('chat').scrollHeight
 }
@@ -112,7 +122,7 @@ function clearChat(){if(!asking&&confirm('¿Borrar el historial del asistente?')
 const KEY='octopus.workspace.v2';
 const modules=['Inicio','Proyectos','Ideas','Tareas','Música','Juegos','Websites & Apps','Biblioteca','Archivos','Notas','Memoria','Configuración'];
 let data=fresh();let current='Inicio';let editing=null;
-function fresh(){return {projects:[],ideas:[],tasks:[],music:[],games:[],websites:[],library:[],files:[],memory:[],notes:[],activity:[],messages:[],model:'gpt-5-mini'}}
+function fresh(){return {projects:[],ideas:[],tasks:[],music:[],games:[],websites:[],library:[],files:[],memory:[],notes:[],activity:[],messages:[],threads:[],model:'gpt-5-mini'}}
 function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function toast(s){let t=document.getElementById('toast');t.textContent=s;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)}
 function updateInspector(){for(const [id,n] of [['countProjects',data.projects.length],['countTasks',data.tasks.filter(x=>!x.done).length],['countIdeas',data.ideas.length],['countNotes',data.notes.length]])document.getElementById(id).textContent=n}
@@ -169,6 +179,6 @@ async function checkForUpdates(){
 }
 
 
-Object.assign(window,{quickCapture,ask,clearChat,configure,attach,lock,save,render,backup,go,toggleTask,editItem,removeItem,submitItem,restore,checkForUpdates,resetData,cancelEdit(){editing=null;render()}})
+Object.assign(window,{switchThread,quickCapture,ask,clearChat,configure,attach,lock,save,render,backup,go,toggleTask,editItem,removeItem,submitItem,restore,checkForUpdates,resetData,cancelEdit(){editing=null;render()}})
 $('prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ask()}}
 boot()

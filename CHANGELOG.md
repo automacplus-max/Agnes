@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 · Windows portátil
+- Conversaciones independientes, memoria opcional y clave de OpenAI solo para la sesión.
+- Archivo cifrado junto al ejecutable y bloqueo por desconexión o inactividad.
+- Importación de textos locales, migración de 0.2 y navegación corregida.
+- Las actualizaciones portátiles son manuales. Los instaladores requieren una nueva clave de firma.
+
 ## [0.2.0] - 2026-12-26
 - Nueva interfaz de espacio de trabajo con navegación por módulos.
 - Gestión local de proyectos, ideas, tareas, música, juegos, sitios y aplicaciones, biblioteca, archivos y memoria.
@@ -16,7 +22,3 @@
 - Interfaz inicial de tres paneles.
 - Preparación de compilación mediante GitHub Actions.
 
-## Pendiente
-- Conexión real con un proveedor de inteligencia artificial.
-- Acceso seguro a archivos locales y permisos del sistema.
-- Actualizaciones automáticas firmadas para Windows.
