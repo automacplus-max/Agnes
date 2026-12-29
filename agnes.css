@@ -21,14 +21,32 @@ button{border:none;cursor:pointer;background:transparent;padding:10px}
 #send:not(:disabled):hover,.gold:hover{background:#ffe6b6}
 #status,#clear{font-size:13px;text-align:center;color:#f6e5c6}
 #status{position:absolute;top:calc(100% + 15px);width:100%}
-dialog{width:min(420px,91vw);background:#102942;color:#fdf8ec;border:1px solid #ac9366;border-radius:22px;padding:28px}
-dialog::backdrop{background:#071a2acc}h2{font:normal 28px Georgia;margin:0}p{line-height:1.55;color:#ccdae4;font-size:15px}
-input{width:100%;padding:13px;border:1px solid #7c90a1;border-radius:8px;background:#0c2033}
-footer{display:flex;justify-content:flex-end;gap:12px;margin-top:20px}.gold{border-radius:8px}
-.talking .atlas{opacity:.1}.talking main{top:5%;height:85%;transform:translateX(-50%);display:flex;flex-direction:column}
-.talking h1{position:static;text-align:left;font-size:23px;line-height:38px;text-indent:0}
-#clear{position:absolute;right:0;top:0}#messages{flex:1;overflow:auto;scrollbar-width:thin;padding:16px 6px}
-article{line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;margin:15px 0 24px}
-article.user{margin-left:auto;width:fit-content;max-width:85%;padding:12px 19px;background:#284965;border-radius:20px}
-@media(max-width:600px){.atlas{width:min(116vw,78vh)}#composer{padding:9px 10px 9px 18px}#send{width:38px;height:38px}h1{bottom:calc(100% + 24px)}}
+[hidden]{display:none!important}
+main{width:min(626px,90vw);top:55%;z-index:1}
+.atlas{top:46%;line-height:0}
+h1{bottom:calc(100% + 28px);font-size:clamp(33px,4vw,51px)}
+#composer{border-color:#dbdaec42;gap:9px;padding:7px 8px 7px 19px;border-radius:25px;box-shadow:0 7px 24px #06142642;min-height:48px}
+#send{width:32px;height:32px;flex-shrink:0}
+#send svg{width:18px}
+#send:disabled{background:#c9d5df55;color:#f1f5fa}
+textarea{font-size:15px;line-height:22px}
+#tools,#transfer{display:flex;justify-content:center;align-items:center;position:absolute;left:50%;transform:translateX(-50%);width:96%;gap:9px;z-index:2}
+#tools{bottom:4dvh}#transfer{bottom:10px}
+#tools button,#transfer button,#transfer a,#clear{font:13px "Segoe UI",Arial;color:#d4deea;text-decoration:none;padding:7px 9px;border-radius:12px}
+#tools button:hover,#transfer button:hover,#transfer a:hover,#clear:hover{background:#ffffff16;color:#fff}
+#bridge{border:1px solid #ddc29255}
+.talking .atlas{opacity:.075}
+.talking canvas{opacity:.32}
+.talking main{top:0;height:100dvh;transform:translateX(-50%);width:min(720px,92vw);display:flex;flex-direction:column;padding:18px 0 max(18px,env(safe-area-inset-bottom))}
+.talking.manual main{padding-bottom:53px}
+.talking h1{position:static;text-align:left;font-size:20px;line-height:38px;text-indent:0;letter-spacing:.18em}
+#clear{position:absolute;right:0;top:21px}
+#messages{flex:1;overflow:auto;scrollbar-width:thin;padding:22px 6px;mask-image:linear-gradient(transparent,#000 12px,#000 calc(100% - 12px),transparent)}
+article{line-height:1.66;white-space:pre-wrap;overflow-wrap:anywhere;margin:18px 0 28px}
+article.user{margin-left:auto;width:fit-content;max-width:85%;padding:10px 17px;background:#ffffff14;border-radius:21px}
+article.assistant{padding-left:38px;position:relative}
+article.assistant:before{content:"";width:26px;height:26px;background:url('/seal.svg') center/contain no-repeat;position:absolute;left:0;top:0}
+.talking #status{position:static;font-size:12px;margin:8px 0 0;line-height:1.35}
+body:not(.talking) #status{font-size:13px;line-height:1.45}
+@media(max-width:600px){textarea{font-size:16px}.atlas{width:min(116vw,77vh)}#tools,#transfer{gap:2px}#tools button,#transfer button,#transfer a{font-size:12px;padding:7px 5px}#transfer{bottom:6px}article{font-size:15px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

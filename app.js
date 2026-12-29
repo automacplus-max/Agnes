@@ -23,6 +23,9 @@ function draw(t){
  ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,2*Math.PI);ctx.fill()
  if(s.r>.83){ctx.globalAlpha=a*.11;ctx.beginPath();ctx.arc(s.x,s.y,s.r*2.5,0,2*Math.PI);ctx.fill()}
  }
+ const globe=document.querySelector('.atlas').getBoundingClientRect()
+ ctx.save();ctx.globalCompositeOperation='destination-out';ctx.globalAlpha=1
+ ctx.beginPath();ctx.arc(globe.left+globe.width/2,globe.top+globe.width/2,globe.width*230/640,0,Math.PI*2);ctx.fill();ctx.restore()
  meridians.forEach((m,i)=>{
  const angle=((i+.5)/meridians.length+t/145000)%1*Math.PI-Math.PI/2
  const x=230*Math.sin(angle)
@@ -32,40 +35,80 @@ function draw(t){
 }
 function tick(t){if(!reduced.matches&&t-last>40){last=t;draw(t)}requestAnimationFrame(tick)}
 resize();addEventListener('resize',resize);requestAnimationFrame(tick)
-const input=$('#prompt'),send=$('#send'),modal=$('dialog'),key=$('#key'),log=$('#messages'),statusBox=$('#status')
-let token='',busy=false,history=[]
+const input=$('#prompt'),send=$('#send'),log=$('#messages'),statusBox=$('#status'),form=$('#composer')
+let manual=false,replying=false,latest='',turn=0,timer
 function fit(){
  input.style.height='auto';input.style.height=input.scrollHeight+'px'
- send.disabled=busy||!input.value.trim()
+ send.disabled=!input.value.trim()
 }
 input.oninput=fit
-input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#composer').requestSubmit()}}
-$('#cancel').onclick=()=>modal.close()
-modal.onclose=()=>{key.value='';input.focus()}
-$('#credentials').onsubmit=e=>{e.preventDefault();token=key.value.trim();modal.close();ask()}
-$('#composer').onsubmit=e=>{e.preventDefault();ask()}
+input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit()}}
+function append(role,content){
+ const item=document.createElement('article')
+ item.className=role;item.textContent=content
+ log.append(item);log.scrollTop=log.scrollHeight
+ return item
+}
+function start(){
+ if(document.body.classList.contains('talking'))return
+ const before=form.getBoundingClientRect()
+ document.body.classList.add('talking')
+ log.hidden=$('#clear').hidden=false;$('#tools').hidden=true
+ $('#transfer').hidden=!manual
+ statusBox.textContent=manual?'Intercambio manual con ChatGPT':'Demostración · Respuestas de ejemplo'
+ fit()
+ const after=form.getBoundingClientRect()
+ if(!reduced.matches)form.animate([{transform:'translateY('+(before.top-after.top)+'px)',width:before.width+'px',alignSelf:'center'},{transform:'translateY(0)',width:after.width+'px',alignSelf:'center'}],{duration:430,easing:'cubic-bezier(.2,.7,.2,1)'})
+}
+function mode(value){
+ manual=value;document.body.classList.toggle('manual',value)
+ $('#bridge').textContent=value?'Volver a la prueba':'Usar ChatGPT'
+ $('#example').hidden=value
+ statusBox.textContent=value?'Intercambio manual. Copia tu mensaje en este chat de ChatGPT y pega la respuesta en Agnes.':''
+ input.focus()
+}
+$('#bridge').onclick=()=>mode(!manual)
+function pasteMode(value){
+ replying=value
+ input.placeholder=value?'Pega aquí la respuesta de ChatGPT…':'Pregúntale a Agnes…'
+ $('#reply').textContent=value?'Cancelar':'Pegar respuesta'
+ send.setAttribute('aria-label',value?'Añadir respuesta':'Enviar')
+}
 $('#clear').onclick=()=>{
- if(busy)return
- history=[];log.replaceChildren();log.hidden=$('#clear').hidden=true;document.body.classList.remove('talking');statusBox.textContent='';input.focus()
+ clearTimeout(timer);turn=0;latest='';log.replaceChildren()
+ log.hidden=$('#clear').hidden=$('#transfer').hidden=true;$('#tools').hidden=false
+ document.body.classList.remove('talking')
+ input.value='';pasteMode(false);mode(manual);fit()
 }
-function append(m){
- const el=document.createElement('article');el.textContent=m.content;el.className=m.role;log.append(el)
+const samples=[
+ ['Agnes, ¿qué tengo pendiente para hoy?', 'Tienes tres pendientes para esta mañana.\n\n1. Revisar la factura comercial.\n2. Comparar los bultos con la lista de empaque.\n3. Confirmar la llegada del buque Agnes.\n\n¿Quieres que empecemos por la factura?'],
+ ['Sí, ¿qué reviso primero?', 'Empieza por el número y la fecha de la factura. Después compara la descripción, la cantidad y el valor de cada artículo con la documentación que recibiste.']
+]
+$('#example').onclick=()=>{
+ start();for(const [q,a] of samples){append('user',q);append('assistant',a)}
+ log.scrollTop=0;input.focus()
 }
-async function ask(){
- const prompt=input.value.trim()
- if(!prompt||busy)return
- if(!token){modal.showModal();key.focus();return}
- busy=true;input.readOnly=true;fit();statusBox.textContent='Agnes está escribiendo…'
- const message={role:'user',content:prompt}
- try{
- const response=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({model:'gpt-5-mini',store:false,messages:[{role:'system',content:'Eres Agnes. Responde en español neutro, con claridad y sin emojis.'},...history.slice(-22),message]}),signal:AbortSignal.timeout(90000)})
- if(!response.ok)throw Error()
- const answer=(await response.json()).choices[0].message.content
- if(!answer)throw Error()
- const reply={role:'assistant',content:answer}
- history.push(message,reply);input.value='';statusBox.textContent=''
- document.body.classList.add('talking');log.hidden=$('#clear').hidden=false
- append(message);append(reply);log.scrollTop=log.scrollHeight
- }catch{token='';statusBox.textContent='No se pudo enviar. Revisa la conexión, la clave y el saldo de la API.'}
- finally{busy=false;input.readOnly=false;fit();input.focus()}
+form.onsubmit=e=>{
+ e.preventDefault();const text=input.value.trim()
+ if(!text)return
+ input.value='';fit();start()
+ if(replying){append('assistant',text);pasteMode(false);statusBox.textContent='Respuesta añadida manualmente';input.focus();return}
+ latest=text;append('user',text)
+ if(manual){statusBox.textContent='Copia el mensaje, envíalo en ChatGPT y vuelve para pegar la respuesta.'}
+ else{
+ const sample=turn++%2
+ const answer=/^(hola|buen[ao]s?)/i.test(text)?'Hola, Facundo. ¿Qué quieres preparar hoy?':/factura|aduana|pendiente/i.test(text)?samples[sample][1]:['Podemos empezar por lo más importante. ¿Qué te gustaría tener listo al final del día?','¿Prefieres que lo organicemos en una lista breve o paso a paso?'][sample]
+ const item=append('assistant','Escribiendo…')
+ setTimeout(()=>{if(item.isConnected){const end=log.scrollHeight-log.scrollTop-log.clientHeight<60;item.textContent=answer;if(end)log.scrollTop=log.scrollHeight}},550)
+ }
+ input.focus()
+}
+$('#copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText(latest);statusBox.textContent='Mensaje copiado. Pégalo en la conversación de ChatGPT que quieras usar.'}
+ catch{const selection=getSelection();const range=document.createRange();range.selectNodeContents([...log.querySelectorAll('.user')].at(-1));selection.removeAllRanges();selection.addRange(range);statusBox.textContent='Texto seleccionado. Usa Ctrl+C para copiarlo.'}
+}
+$('#reply').onclick=()=>{
+ if(input.value.trim()){statusBox.textContent='Deja el campo vacío antes de cambiar de modo.';return}
+ pasteMode(!replying);input.focus()
+ statusBox.textContent=replying?'Pega con Ctrl+V y pulsa Enter para añadir la respuesta.':'Intercambio manual'
 }
