@@ -71,7 +71,7 @@ function save(){
  })
  return chain
 }
-function lock(){if(!pending&&!failed){document.body.hidden=true;location.reload()};else alert('Hay cambios sin guardar. Pulsa el estado de guardado para reintentar.')}
+function lock(){if(!pending&&!failed){document.body.hidden=true;location.reload()}else alert('Hay cambios sin guardar. Pulsa el estado de guardado para reintentar.')}
 for(const event of ['keydown','pointerdown','wheel','input'])window.addEventListener(event,()=>last=Date.now())
 setInterval(async()=>{
  if(!active)return
