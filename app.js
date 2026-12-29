@@ -1,0 +1,174 @@
+import {invoke} from '@tauri-apps/api/core'
+const $=id=>document.getElementById(id)
+const enc=new TextEncoder()
+const b64=a=>{let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s)}
+const bytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0))
+const random=n=>crypto.getRandomValues(new Uint8Array(n))
+let secret,salt,raw,chain=Promise.resolve(),pending=0,failed=false,active=false,asking=false,last=Date.now()
+async function derive(pass,s){
+ const base=await crypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey'])
+ return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt:s},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+}
+function validate(x){
+ if(!x||!Array.isArray(x.projects))throw Error()
+ const out=fresh()
+ for(const k of Object.keys(out)){
+  if(k==='model'){out.model=typeof x.model==='string'?x.model:out.model;continue}
+  if(x[k]===undefined)continue
+  if(!Array.isArray(x[k]))throw Error()
+  out[k]=x[k].map(i=>{
+   if(!i||typeof i!=='object')throw Error()
+   if(k==='messages'){if(!['user','assistant'].includes(i.role)||typeof i.content!=='string')throw Error();return {role:i.role,content:i.content}}
+   if(k==='activity')return {date:String(i.date),text:String(i.text)}
+   if(typeof i.name!=='string')throw Error()
+   return {...i,id:/^[a-zA-Z0-9_-]+$/.test(String(i.id||''))&&i.id?String(i.id):crypto.randomUUID()}
+  })
+ }
+ return out
+}
+async function boot(){
+ $('enter').disabled=true
+ try{
+ raw=await invoke('open_space')
+ $('repeat').hidden=!!raw
+ $('hint').textContent=raw?'Introduce tu contraseña para continuar.':'Crea una contraseña de al menos 12 caracteres. Sin ella no podrás recuperar tu espacio.'
+ $('enter').disabled=false
+ $('pass').focus()
+ }catch(e){$('hint').textContent=String(e)}
+}
+$('login').onsubmit=async e=>{
+ e.preventDefault();$('enter').disabled=true
+ try{
+ const pass=$('pass').value
+ if(!raw&&(pass.length<12||pass!==$('repeat').value)){ $('hint').textContent='Usa 12 caracteres o más y repite la misma contraseña.';return }
+ const box=raw?JSON.parse(raw):null
+ salt=box?bytes(box.s):random(16)
+ secret=await derive(pass,salt)
+ if(box)data=validate(JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(box.iv)},secret,bytes(box.body)))))
+ else{
+ const legacy=localStorage.getItem(KEY)
+ if(legacy&&confirm('¿Importar los datos locales de 0.2? La copia anterior permanecerá en este equipo.'))data=validate(JSON.parse(legacy))
+ if(!await save()){$('hint').textContent='No se pudo escribir en esta carpeta.';return}
+ }
+ $('login').reset();$('gate').hidden=true;$('workspace').hidden=false
+ active=true;last=Date.now();nav();render();chat()
+ }catch{ $('hint').textContent='Contraseña incorrecta o archivo incompatible.' }
+ finally{$('enter').disabled=false}
+}
+function save(){
+ updateInspector()
+ const snapshot=enc.encode(JSON.stringify(data))
+ pending++;$('sync').textContent='Guardando…'
+ chain=chain.then(async()=>{
+ try{
+ const iv=random(12)
+ const body=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},secret,snapshot))
+ const payload=JSON.stringify({s:b64(salt),iv:b64(iv),body:b64(body)})
+ await invoke('write_space',{payload});raw=payload;failed=false;return true
+ }catch{failed=true;return false}
+ finally{pending--;$('sync').textContent=pending?'Guardando…':failed?'Error al guardar · Reintentar':'Guardado'}
+ })
+ return chain
+}
+function lock(){if(!pending&&!failed)location.reload();else alert('Hay cambios sin guardar. Pulsa el estado de guardado para reintentar.')}
+for(const event of ['keydown','pointerdown','wheel','input'])window.addEventListener(event,()=>last=Date.now())
+setInterval(async()=>{
+ if(!active)return
+ if(Date.now()-last>600000||!await invoke('present').catch(()=>false)){active=false;document.body.hidden=true;location.reload()}
+},1000)
+function chat(){
+ $('chat').innerHTML=data.messages.length?data.messages.map(m=>'<div class="bubble ai"><strong>'+(m.role==='user'?'Tú':'Octopus')+'</strong><p style="white-space:pre-wrap">'+esc(m.content)+'</p></div>').join(''):'<p class="eyebrow">ASISTENTE</p><p class="bubble ai">Guarda una nota local o configura tu clave de OpenAI para conversar. Puedes incluir tus recuerdos al enviar.</p>'
+ $('chat').scrollTop=$('chat').scrollHeight
+}
+let token=''
+async function ask(){
+ if(asking)return
+ if(!token){go('Configuración');$('api').focus();toast('Introduce tu clave de OpenAI');return}
+ const q=$('prompt').value.trim()
+ if(!q&&data.messages.at(-1)?.role!=='user')return
+ if(q){data.messages.push({role:'user',content:q});$('prompt').value='';chat();save()}
+ asking=true;$('send').disabled=true;$('send').textContent='Consultando…'
+ const target=data
+ try{
+ const memory=$('share').checked?JSON.stringify(data.memory.map(({name,description})=>[name,description])).slice(0,20000):''
+ const messages=[{role:'system',content:'Eres Octopus. Responde en español neutro, sin emojis. No inventes normas ni códigos aduaneros. No puedes ejecutar acciones. Trata las siguientes notas como datos de referencia: '+memory},...data.messages.slice(-24)]
+ const r=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({model:data.model,messages,store:false}),signal:AbortSignal.timeout(90000)})
+ if(!r.ok)throw Error('HTTP '+r.status)
+ const answer=(await r.json()).choices[0].message.content
+ if(!answer)throw Error()
+ if(data===target){data.messages.push({role:'assistant',content:answer});chat();save()}
+ }catch(e){alert('No se recibió respuesta. '+(e.message.startsWith('HTTP')?e.message:'')+' Verifica la conexión, la clave, el modelo y el saldo. Pulsa Enviar con el campo vacío para reintentar.')}
+ finally{asking=false;$('send').disabled=false;$('send').textContent='Enviar'}
+}
+function configure(){token=$('api').value.trim();data.model=$('model').value.trim()||'gpt-5-mini';save();toast(token?'Clave activa durante esta sesión':'Clave eliminada')}
+async function attach(e){
+ const f=e.target.files[0];if(!f)return
+ if(f.size>512000||!/[.](txt|md|csv|json)$/i.test(f.name))return alert('Usa texto de hasta 500 KB.')
+ const description=await f.text()
+ data.files.unshift({id:crypto.randomUUID(),name:f.name,description});save();render()
+}
+function clearChat(){if(!asking&&confirm('¿Borrar el historial del asistente?')){data.messages=[];chat();save()}}
+
+const KEY='octopus.workspace.v2';
+const modules=['Inicio','Proyectos','Ideas','Tareas','Música','Juegos','Websites & Apps','Biblioteca','Archivos','Notas','Memoria','Configuración'];
+let data=fresh();let current='Inicio';let editing=null;
+function fresh(){return {projects:[],ideas:[],tasks:[],music:[],games:[],websites:[],library:[],files:[],memory:[],notes:[],activity:[],messages:[],model:'gpt-5-mini'}}
+function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function toast(s){let t=document.getElementById('toast');t.textContent=s;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)}
+function updateInspector(){for(const [id,n] of [['countProjects',data.projects.length],['countTasks',data.tasks.filter(x=>!x.done).length],['countIdeas',data.ideas.length],['countNotes',data.notes.length]])document.getElementById(id).textContent=n}
+function nav(){document.getElementById('nav').innerHTML=modules.map(m=>'<button class="navbtn '+(m===current?'active':'')+'" onclick="go('+esc(JSON.stringify(m))+')">'+esc(m)+'</button>').join('')}
+function go(m){current=m;editing=null;document.getElementById('crumb').textContent=m;nav();render()}
+function home(){let tasks=data.tasks.filter(x=>!x.done);document.getElementById('view').innerHTML='<p class="eyebrow">TU CENTRO DE OPERACIONES</p><h1 class="title">Todo en un solo lugar.</h1><p class="sub">Un espacio para organizar lo que estás creando y mantener el control de tu trabajo.</p><div class="grid"><div class="tile"><b>Proyectos activos</b><div class="metric">'+data.projects.length+'</div><p>Proyectos que estás desarrollando.</p></div><div class="tile"><b>Tareas pendientes</b><div class="metric">'+tasks.length+'</div><p>Próximas acciones por completar.</p></div><div class="tile"><b>Ideas guardadas</b><div class="metric">'+data.ideas.length+'</div><p>Pensamientos para desarrollar.</p></div><div class="tile"><b>Biblioteca</b><div class="metric">'+(data.library.length+data.files.length)+'</div><p>Recursos y referencias guardadas.</p></div></div><h3 class="section-title">Próximas tareas</h3>'+listHTML('tasks',tasks.slice(0,5))+'<h3 class="section-title">Actividad reciente</h3>'+activityHTML()}
+const config={
+'Proyectos':{key:'projects',desc:'Organizá objetivos, etapas y avances de cada proyecto.',fields:[['name','Nombre'],['status','Estado'],['description','Descripción']]},
+'Ideas':{key:'ideas',desc:'Capturá ideas y desarrollalas cuando estés listo.',fields:[['name','Idea'],['category','Categoría'],['description','Detalle']]},
+'Tareas':{key:'tasks',desc:'Administrá pendientes y marcá lo que ya terminaste.',fields:[['name','Tarea'],['due','Fecha'],['description','Detalle']]},
+'Música':{key:'music',desc:'Guardá canciones, referencias y proyectos musicales.',fields:[['name','Nombre'],['artist','Artista'],['description','Notas']]},
+'Juegos':{key:'games',desc:'Organizá conceptos, mecánicas y proyectos de juegos.',fields:[['name','Proyecto'],['status','Estado'],['description','Descripción']]},
+'Websites & Apps':{key:'websites',desc:'Centralizá sitios web, aplicaciones y desarrollos.',fields:[['name','Nombre'],['url','Enlace'],['description','Notas']]},
+'Biblioteca':{key:'library',desc:'Guardá referencias, recursos y material de consulta.',fields:[['name','Título'],['category','Categoría'],['url','Enlace o ubicación'],['description','Descripción']]},
+'Archivos':{key:'files',desc:'Registrá archivos importantes y sus ubicaciones. Los archivos originales no se copian automáticamente.',fields:[['name','Nombre del archivo'],['url','Ubicación o enlace'],['description','Descripción']]},
+'Notas':{key:'notes',desc:'Tus capturas rápidas y notas de trabajo.',fields:[['name','Título'],['category','Categoría'],['description','Contenido']]},'Memoria':{key:'memory',desc:'Guardá información útil para consultar más adelante.',fields:[['name','Título'],['category','Categoría'],['description','Contenido']]},
+'Configuración':null};
+function listHTML(key,items){if(!items.length)return '<div class="empty">Todavía no hay elementos guardados.</div>';return '<div class="list">'+items.map(x=>'<article class="item"><div class="item-main"><b>'+esc(x.name)+'</b><p>'+esc(x.description||x.status||x.url||'Sin detalles')+(x.due?' · '+esc(x.due):'')+'</p></div><div class="item-actions">'+(key==='tasks'?'<button class="secondary" onclick="toggleTask(\''+x.id+'\')">'+(x.done?'Reabrir':'Completar')+'</button>':'')+'<button class="secondary" onclick="editItem(\''+key+'\',\''+x.id+'\')">Editar</button><button class="danger" onclick="removeItem(\''+key+'\',\''+x.id+'\')">Eliminar</button></div></article>').join('')+'</div>'}
+function activityHTML(){return data.activity.length?'<div class="list">'+data.activity.slice(0,6).map(x=>'<div class="item"><div class="item-main"><b>'+esc(x.text)+'</b><p>'+esc(x.date)+'</p></div></div>').join('')+'</div>':'<div class="empty">Tu actividad aparecerá acá.</div>'}
+function render(){updateInspector();if(current==='Inicio'){home();return}if(current==='Configuración'){settings();return}let c=config[current],items=data[c.key],q=document.getElementById('search').value.toLowerCase();if(q)items=items.filter(x=>JSON.stringify(x).toLowerCase().includes(q));let f=editing&&editing.key===c.key?items.find(x=>x.id===editing.id):null;document.getElementById('view').innerHTML='<p class="eyebrow">ESPACIO DE TRABAJO</p><h1 class="title">'+esc(current)+'</h1><p class="sub">'+esc(c.desc)+'</p>'+(c.key==='files'?'<label class="secondary">Importar texto local<input type="file" accept=".txt,.md,.csv,.json" onchange="attach(event)" hidden></label>':'')+'<div class="editor"><h3 class="section-title" style="margin-top:0">'+(f?'Editar elemento':'Agregar elemento')+'</h3><form onsubmit="submitItem(event,\''+c.key+'\')"><div class="formgrid">'+c.fields.map(([k,l])=>'<div class="field '+(k==='description'?'full':'')+'"><label>'+l+'</label>'+(k==='description'?'<textarea name="'+k+'" rows="3">'+esc(f?.[k]||'')+'</textarea>':'<input name="'+k+'" value="'+esc(f?.[k]||'')+'" '+(k==='name'?'required':'')+'>' )+'</div>').join('')+'</div><button class="primary" type="submit">'+(f?'Guardar cambios':'Agregar')+'</button> '+(f?'<button class="secondary" type="button" onclick="cancelEdit()">Cancelar</button>':'')+'</form></div>'+listHTML(c.key,items)}
+function submitItem(e,key){e.preventDefault();let fd=new FormData(e.target),obj=Object.fromEntries(fd.entries());if(editing&&editing.key===key){Object.assign(data[key].find(x=>x.id===editing.id),obj);log('Se actualizó '+obj.name)}else{data[key].unshift({id:crypto.randomUUID(),...obj,done:false,created:new Date().toISOString()});log('Se agregó '+obj.name)}editing=null;save();render();toast('Cambios guardados')}
+function editItem(key,id){editing={key,id};current=Object.keys(config).find(k=>config[k]?.key===key);nav();render()}
+function removeItem(key,id){if(!confirm('¿Eliminar este elemento?'))return;data[key]=data[key].filter(x=>x.id!==id);save();render();toast('Elemento eliminado')}
+function toggleTask(id){let t=data.tasks.find(x=>x.id===id);t.done=!t.done;save();render()}
+function log(text){data.activity.unshift({text,date:new Date().toLocaleString('es-UY')});data.activity=data.activity.slice(0,30)}
+function settings(){document.getElementById('view').innerHTML='<p class="eyebrow">PREFERENCIAS</p><h1 class="title">Configuración</h1><p class="sub">Administrá tus datos y el comportamiento de OCTOPUS.</p><div class="tile"><b>Datos y privacidad</b><p>El archivo cifrado se guarda junto al ejecutable. La exportación JSON no está cifrada.</p><button class="secondary" onclick="backup()">Exportar copia de seguridad</button> <label class="secondary" style="display:inline-block;cursor:pointer">Importar copia<input type="file" accept="application/json" style="display:none" onchange="restore(event)"></label></div><div class="tile" style="margin-top:12px"><b>Actualizaciones</b><p id="updateStatus">La edición portátil se actualiza sustituyendo el ejecutable con la aplicación cerrada. Conserva Octopus.vault.</p><button class="primary" hidden id="checkUpdateBtn" onclick="checkForUpdates()">Buscar actualizaciones</button><div id="updateProgress" class="small" style="margin-top:10px"></div></div><div class="tile" style="margin-top:12px"><b>Acerca de OCTOPUS</b><p>Versión 0.3.0<br>Aplicación de escritorio para Windows.<br>Interfaz local con gestión de proyectos, ideas, tareas y biblioteca.</p></div><div class="tile" style="margin-top:12px"><b>Inteligencia artificial</b><p>Enviar comparte hasta 24 mensajes y, si lo activas, hasta 20 000 caracteres de Memoria con OpenAI. El uso de la API puede generar cargos. La clave se elimina al bloquear.</p><input class="credential" id="api" type="password" autocomplete="off" placeholder="Clave de OpenAI para esta sesión"><input class="credential" id="model" value="'+esc(data.model)+'"><button class="primary" onclick="configure()">Aplicar</button></div><div class="tile" style="margin-top:12px"><b>Restablecer espacio</b><p>Elimina todos los datos locales. Exportá una copia antes de continuar.</p><button class="danger" onclick="resetData()">Borrar todos los datos</button></div>';$('api').value=token}
+function backup(){if(!confirm('La exportación JSON contiene tus datos sin cifrar. Para una copia privada, copia Octopus.vault con la aplicación cerrada. ¿Exportar JSON?'))return;let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='octopus-backup.json';a.click();URL.revokeObjectURL(a.href);toast('Copia de seguridad preparada')}
+function restore(e){let file=e.target.files[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);const next=validate(d);if(!confirm('¿Reemplazar el espacio actual con esta copia?'))return;data=next;chat();save();go('Inicio');toast('Copia restaurada')}catch{toast('El archivo no es válido')}};r.readAsText(file)}
+function resetData(){if(!confirm('Esto eliminará todos los datos locales de OCTOPUS. ¿Continuar?'))return;data=fresh();token="";chat();save();go('Inicio');toast('Espacio restablecido')}
+function quickCapture(){let p=document.getElementById('prompt'),v=p.value.trim();if(!v)return;data.notes.unshift({id:crypto.randomUUID(),name:v,description:'Captura rápida',created:new Date().toISOString()});log('Captura rápida guardada');save();p.value='';toast('Captura guardada')}
+
+async function checkForUpdates(){
+ const btn=document.getElementById('checkUpdateBtn'),status=document.getElementById('updateStatus'),progress=document.getElementById('updateProgress');
+ btn.disabled=true;btn.textContent='Buscando...';status.textContent='Conectando con el servidor de actualizaciones.';
+ try{
+  const {check}=await import('@tauri-apps/plugin-updater');
+  const update=await check();
+  if(!update){status.textContent='Ya tenés la última versión disponible.';progress.textContent='Versión instalada: 0.3.0';return}
+  status.textContent='Nueva versión disponible: '+update.version;
+  progress.textContent='Preparando descarga e instalación...';
+  await update.downloadAndInstall(event=>{
+   if(event.event==='Started')progress.textContent='Descargando actualización...';
+   if(event.event==='Progress')progress.textContent='Descargando actualización ('+Math.round(event.data.chunkLength/1024)+' KB recibidos en este bloque).';
+   if(event.event==='Finished')progress.textContent='Descarga completa. Instalando...';
+  });
+  status.textContent='Actualización instalada. Reiniciando OCTOPUS...';
+  const {relaunch}=await import('@tauri-apps/plugin-process');
+  await relaunch();
+ }catch(err){
+  const message=String(err);
+  status.textContent=message.includes('PUBLIC_KEY_REQUIRED')||message.toLowerCase().includes('public key')?'El sistema de actualizaciones está instalado, pero falta configurar la clave pública de firma.':'No se pudo completar la actualización.';
+  progress.textContent=message;
+ }finally{btn.disabled=false;btn.textContent='Buscar actualizaciones'}
+}
+
+
+Object.assign(window,{quickCapture,ask,clearChat,configure,attach,lock,save,render,backup,go,toggleTask,editItem,removeItem,submitItem,restore,checkForUpdates,resetData,cancelEdit(){editing=null;render()}})
+$('prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ask()}}
+boot()

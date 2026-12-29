@@ -1,6 +1,6 @@
 [package]
 name = "octopus"
-version = "0.1.0"
+version = "0.3.0"
 description = "OCTOPUS personal AI workspace"
 authors = ["OCTOPUS"]
 edition = "2021"
@@ -16,3 +16,6 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+
+fs2 = "0.4"
+tempfile = "3"
