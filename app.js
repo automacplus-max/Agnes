@@ -28,11 +28,14 @@ function validate(x){
  return out
 }
 const web=typeof location!=='undefined'&&!window.__TAURI_INTERNALS__
+let temporary=false,ready=false
 let db,baseline='',importing=false
 async function storage(cmd,params){
  if(!web)return invoke(cmd,params)
+ if(temporary)return cmd==='present'?true:''
  if(!db)db=await new Promise((resolve,reject)=>{
  const req=indexedDB.open('agnes',1)
+ req.onblocked=()=>reject(Error('Cierra otras pestañas de Agnes.'))
  req.onupgradeneeded=()=>req.result.createObjectStore('private')
  req.onsuccess=()=>resolve(req.result)
  req.onerror=()=>reject(Error('El navegador no permite guardar datos.'))
@@ -62,50 +65,81 @@ async function encryptedCopy(){
  link.download='Agnes-'+new Date().toISOString().slice(0,10)+'.vault'
  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
+function feedback(msg){
+ $('feedback').textContent=msg
+ if(web&&msg)$('feedback').scrollIntoView({block:'nearest'})
+}
+function prepare(){
+ $('repeat').hidden=!!raw
+ $('repeat').value='';$('pass').value=''
+ $('hint').textContent=raw?(importing?'Introduce la contraseña de la copia cifrada.':'Introduce tu contraseña para abrir este espacio.'):'Primera vez en este espacio. Crea una contraseña de 12 caracteres o más y repítela para confirmarla.'
+ $('enter').textContent=raw?'Desbloquear':'Crear espacio'
+ $('enter').disabled=false;ready=true
+ $('pass').focus()
+}
+function storageIssue(){
+ feedback('No se puede guardar en este navegador. Cierra otras pestañas de Agnes y recarga. También puedes usar una sesión temporal y descargar una copia cifrada antes de salir.')
+ if(web)$('temporary').hidden=false
+}
 async function boot(){
- $('privacy').textContent=web?'Datos cifrados en este navegador. Descarga una copia antes de cambiar de equipo o borrar los datos del sitio.':'Datos cifrados junto al ejecutable. Bloqueo tras 10 minutos de inactividad.'
+ $('hint').textContent='Buscando tu espacio…'
+ $('privacy').textContent=web?'Guardado cifrado en este navegador. Descarga una copia antes de cambiar de equipo.':'Datos cifrados junto al ejecutable. Bloqueo tras 10 minutos de inactividad.'
+ $('showPass').onchange=()=>{for(const id of ['pass','repeat'])$(id).type=$('showPass').checked?'text':'password'}
+ if(!crypto.subtle){feedback('Este entorno no permite el cifrado. Abre el archivo descargado directamente en Chrome o Edge.');return}
  if(web){
  $('channel').textContent='Web'
- $('openCopy').hidden=false
+ $('temporary').onclick=()=>{
+ if(!confirm('La sesión temporal no modifica tu espacio anterior. Los cambios se perderán al bloquear, cerrar o tras 10 minutos de inactividad si no descargas una copia cifrada. ¿Continuar?'))return
+ temporary=true;raw='';importing=false;failed=false;$('temporary').hidden=true
+ $('privacy').textContent='Sesión temporal. Descarga una copia cifrada antes de salir.'
+ $('channel').textContent='Temporal';$('openCopy').hidden=false;feedback('');prepare()
+ }
  $('vaultInput').onchange=async e=>{
  const file=e.target.files[0]
- if(!file)return
- if(baseline&&!confirm('¿Sustituir los datos del navegador después de verificar la contraseña de la copia? Guarda primero una copia de tus datos actuales.'))return
- raw=await file.text()
- if(!raw){location.reload();return}
- importing=true;$('repeat').hidden=true;$('pass').value=''
- $('hint').textContent='Introduce la contraseña del archivo. Recarga para cancelar.'
+ if(!file||$('enter').disabled)return
+ if(baseline&&!temporary&&!confirm('¿Reemplazar el espacio del navegador tras verificar la contraseña del archivo? Conserva antes una copia de tus datos actuales.'))return
+ try{
+ const content=await file.text(),box=JSON.parse(content)
+ if(!box?.s||!box.iv||!box.body)throw Error()
+ raw=content;importing=true;feedback('');prepare()
+ }catch{feedback('Selecciona una copia cifrada .vault de Agnes u Octopus.')}
  }
  }
-
  $('enter').disabled=true
  try{
- raw=await storage('open_space')
- $('repeat').hidden=!!raw
- $('hint').textContent=raw?'Introduce tu contraseña para continuar.':'Crea una contraseña de al menos 12 caracteres. Sin ella no podrás recuperar tu espacio.'
- $('enter').disabled=false
- $('pass').focus()
- }catch(e){$('hint').textContent=String(e)}
+ raw=await Promise.race([storage('open_space'),new Promise((_,reject)=>{const t=setTimeout(reject,8000);t?.unref?.()})])
+ if(temporary)return
+ if(web)$('openCopy').hidden=false
+ prepare()
+ }catch(e){if(web)storageIssue();else feedback(String(e))}
 }
 $('login').onsubmit=async e=>{
- e.preventDefault();$('enter').disabled=true
- try{
+ e.preventDefault()
+ if(!ready||$('enter').disabled)return
  const pass=$('pass').value
- if(!raw&&(pass.length<12||pass!==$('repeat').value)){ $('hint').textContent='Usa 12 caracteres o más y repite la misma contraseña.';return }
+ if(!pass)return feedback('Introduce una contraseña para continuar.')
+ if(!raw&&pass.length<12)return feedback('Faltan '+(12-pass.length)+' caracteres para llegar al mínimo de 12.')
+ if(!raw&&pass!==$('repeat').value)return feedback('Las contraseñas no coinciden. Revisa el segundo campo.')
+ $('enter').disabled=true;$('enter').textContent='Abriendo…';feedback('')
+ let decoded=false
+ try{
  const box=raw?JSON.parse(raw):null
  salt=box?bytes(box.s):random(16)
  secret=await derive(pass,salt)
  if(box)data=validate(JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(box.iv)},secret,bytes(box.body)))))
  else{
- const legacy=localStorage.getItem(KEY)
+ data=fresh()
+ let legacy
+ try{if(!temporary)legacy=localStorage.getItem(KEY)}catch{}
  if(legacy&&confirm('¿Importar los datos locales de 0.2? La copia anterior permanecerá en este equipo.'))data=validate(JSON.parse(legacy))
- if(!await save()){$('hint').textContent='No se pudo guardar en este dispositivo.';return}
  }
- if(importing&&!await save()){$('hint').textContent='No se pudo guardar la copia.';return}
+ decoded=true
+ if((!box||importing)&&!await save()){storageIssue();return}
+ nav();render();chat()
  $('login').reset();$('gate').hidden=true;$('workspace').hidden=false
- active=true;last=Date.now();nav();render();chat()
- }catch{ $('hint').textContent='Contraseña incorrecta o archivo incompatible.' }
- finally{$('enter').disabled=false}
+ active=true;last=Date.now()
+ }catch{feedback(decoded?'No se pudo abrir el panel. Recarga el archivo.':raw?'Contraseña incorrecta o archivo incompatible. Tu espacio se conserva.':'No se pudo iniciar el cifrado. Abre el archivo en Chrome o Edge.')}
+ finally{$('enter').disabled=false;$('enter').textContent=raw?'Desbloquear':'Crear espacio'}
 }
 function save(){
  updateInspector()
@@ -118,11 +152,11 @@ function save(){
  const payload=JSON.stringify({s:b64(salt),iv:b64(iv),body:b64(body)})
  await storage('write_space',{payload});raw=payload;failed=false;return true
  }catch{failed=true;return false}
- finally{pending--;$('sync').textContent=pending?'Guardando…':failed?'Error al guardar · Reintentar':'Guardado'}
+ finally{pending--;$('sync').textContent=pending?'Guardando…':failed?'Error al guardar · Reintentar':temporary?'Temporal · descarga una copia':'Guardado'}
  })
  return chain
 }
-function lock(){if(!pending&&!failed){document.body.hidden=true;location.reload()}else alert('Hay cambios sin guardar. Pulsa el estado de guardado para reintentar.')}
+function lock(){if(temporary&&!confirm("Al bloquear perderás los cambios de la sesión temporal. ¿Ya descargaste una copia?"))return;if(!pending&&!failed){document.body.hidden=true;location.reload()}else alert('Hay cambios sin guardar. Pulsa el estado de guardado para reintentar.')}
 for(const event of ['keydown','pointerdown','wheel','input'])window.addEventListener(event,()=>last=Date.now())
 setInterval(async()=>{
  if(!active)return
@@ -199,7 +233,7 @@ function editItem(key,id){editing={key,id};current=Object.keys(config).find(k=>c
 function removeItem(key,id){if(!confirm('¿Eliminar este elemento?'))return;data[key]=data[key].filter(x=>x.id!==id);save();render();toast('Elemento eliminado')}
 function toggleTask(id){let t=data.tasks.find(x=>x.id===id);t.done=!t.done;save();render()}
 function log(text){data.activity.unshift({text,date:new Date().toLocaleString('es-UY')});data.activity=data.activity.slice(0,30)}
-function settings(){document.getElementById('view').innerHTML='<p class="eyebrow">PREFERENCIAS</p><h1 class="title">Configuración</h1><p class="sub">Administra tus datos y el comportamiento de Agnes.</p><div class="tile"><b>Datos y privacidad</b><p>Usa Copia cifrada para trasladar tu espacio. La exportación JSON no está cifrada.</p><button class="secondary" onclick="backup()">Exportar copia de seguridad</button> <label class="secondary" style="display:inline-block;cursor:pointer">Importar copia<input type="file" accept="application/json" style="display:none" onchange="restore(event)"></label></div><div class="tile" style="margin-top:12px"><b>Actualizaciones</b><p id="updateStatus">En la web, recarga la página para recibir cambios. En Windows, sustituye únicamente el ejecutable.</p><button class="primary" hidden id="checkUpdateBtn" onclick="checkForUpdates()">Buscar actualizaciones</button><div id="updateProgress" class="small" style="margin-top:10px"></div></div><div class="tile" style="margin-top:12px"><b>Acerca de Agnes</b><p>Versión 0.4.0<br>Espacio de trabajo privado.<br>Interfaz local con gestión de proyectos, ideas, tareas y biblioteca.</p></div><div class="tile" style="margin-top:12px"><b>Inteligencia artificial</b><p>Enviar comparte hasta 24 mensajes y, si lo activas, hasta 20 000 caracteres de Memoria con OpenAI. El uso de la API puede generar cargos. La clave se elimina al bloquear.</p><input class="credential" id="api" type="password" autocomplete="off" placeholder="Clave de OpenAI para esta sesión"><input class="credential" id="model" value="'+esc(data.model)+'"><button class="primary" onclick="configure()">Aplicar</button></div><div class="tile" style="margin-top:12px"><b>Restablecer espacio</b><p>Elimina todos los datos locales. Exporta una copia antes de continuar.</p><button class="danger" onclick="resetData()">Borrar todos los datos</button></div>';$('api').value=token}
+function settings(){document.getElementById('view').innerHTML='<p class="eyebrow">PREFERENCIAS</p><h1 class="title">Configuración</h1><p class="sub">Administra tus datos y el comportamiento de Agnes.</p><div class="tile"><b>Datos y privacidad</b><p>Usa Copia cifrada para trasladar tu espacio. La exportación JSON no está cifrada.</p><button class="secondary" onclick="backup()">Exportar copia de seguridad</button> <label class="secondary" style="display:inline-block;cursor:pointer">Importar copia<input type="file" accept="application/json" style="display:none" onchange="restore(event)"></label></div><div class="tile" style="margin-top:12px"><b>Actualizaciones</b><p id="updateStatus">En la web, recarga la página para recibir cambios. En Windows, sustituye únicamente el ejecutable.</p><button class="primary" hidden id="checkUpdateBtn" onclick="checkForUpdates()">Buscar actualizaciones</button><div id="updateProgress" class="small" style="margin-top:10px"></div></div><div class="tile" style="margin-top:12px"><b>Acerca de Agnes</b><p>Versión 0.4.1<br>Espacio de trabajo privado.<br>Interfaz local con gestión de proyectos, ideas, tareas y biblioteca.</p></div><div class="tile" style="margin-top:12px"><b>Inteligencia artificial</b><p>Enviar comparte hasta 24 mensajes y, si lo activas, hasta 20 000 caracteres de Memoria con OpenAI. El uso de la API puede generar cargos. La clave se elimina al bloquear.</p><input class="credential" id="api" type="password" autocomplete="off" placeholder="Clave de OpenAI para esta sesión"><input class="credential" id="model" value="'+esc(data.model)+'"><button class="primary" onclick="configure()">Aplicar</button></div><div class="tile" style="margin-top:12px"><b>Restablecer espacio</b><p>Elimina todos los datos locales. Exporta una copia antes de continuar.</p><button class="danger" onclick="resetData()">Borrar todos los datos</button></div>';$('api').value=token}
 function backup(){if(!confirm('La exportación JSON contiene tus datos sin cifrar. Para una copia privada, usa el botón Copia cifrada. ¿Exportar JSON?'))return;let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='octopus-backup.json';a.click();URL.revokeObjectURL(a.href);toast('Copia de seguridad preparada')}
 function restore(e){let file=e.target.files[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);const next=validate(d);if(!confirm('¿Reemplazar el espacio actual con esta copia?'))return;data=next;chat();save();go('Inicio');toast('Copia restaurada')}catch{toast('El archivo no es válido')}};r.readAsText(file)}
 function resetData(){if(!confirm('Esto eliminará todos los datos locales de Agnes. ¿Continuar?'))return;data=fresh();token="";chat();save();go('Inicio');toast('Espacio restablecido')}
