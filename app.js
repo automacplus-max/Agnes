@@ -1,6 +1,24 @@
 const $=s=>document.querySelector(s)
 const canvas=$('canvas'),ctx=canvas.getContext('2d'),reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const meridians=[...document.querySelectorAll('.longitude')]
+const satellites=[0,1].map(i=>{
+ const dot=document.createElementNS('http://www.w3.org/2000/svg','circle')
+ dot.setAttribute('r',i?'4.4':'5.6')
+ dot.setAttribute('fill','#ffe4af')
+ dot.setAttribute('stroke','none')
+ dot.classList.add('beacon')
+ return dot
+})
+function orbit(t){
+ satellites.forEach((dot,i)=>{
+ const angle=2*Math.PI*t/24000+Math.PI*i+.32
+ const y=74*Math.sin(angle)
+ const layer=$(y<0?'#far':'#near')
+ if(dot.parentNode!==layer)layer.append(dot)
+ dot.setAttribute('cx',308*Math.cos(angle))
+ dot.setAttribute('cy',y)
+ })
+}
 const rand=Math.random
 let stars=[],last=-100
 function star(t){return {x:rand()*innerWidth,y:rand()*innerHeight,r:.32+rand()**3*.85,start:t,life:4500+rand()*12500,light:.42+rand()*.58}}
@@ -12,6 +30,7 @@ function resize(){
  draw(t)
 }
 function draw(t){
+ orbit(t)
  ctx.clearRect(0,0,innerWidth,innerHeight)
  ctx.fillStyle='#fff'
  for(let i=0;i<stars.length;i++){
@@ -36,7 +55,7 @@ function draw(t){
 function tick(t){if(!reduced.matches&&t-last>40){last=t;draw(t)}requestAnimationFrame(tick)}
 resize();addEventListener('resize',resize);requestAnimationFrame(tick)
 const input=$('#prompt'),send=$('#send'),log=$('#messages'),statusBox=$('#status'),form=$('#composer')
-let manual=false,replying=false,latest='',turn=0,timer
+let manual=false,replying=false,latest=''
 function fit(){
  input.style.height='auto';input.style.height=input.scrollHeight+'px'
  send.disabled=!input.value.trim()
@@ -58,7 +77,7 @@ function start(){
  statusBox.textContent=manual?'Intercambio manual con ChatGPT':'Demostración · Respuestas de ejemplo'
  fit()
  const after=form.getBoundingClientRect()
- if(!reduced.matches)form.animate([{transform:'translateY('+(before.top-after.top)+'px)',width:before.width+'px',alignSelf:'center'},{transform:'translateY(0)',width:after.width+'px',alignSelf:'center'}],{duration:430,easing:'cubic-bezier(.2,.7,.2,1)'})
+ if(!reduced.matches&&form.animate)form.animate([{transform:'translateY('+(before.top-after.top)+'px)',width:before.width+'px',alignSelf:'center'},{transform:'translateY(0)',width:after.width+'px',alignSelf:'center'}],{duration:430,easing:'cubic-bezier(.2,.7,.2,1)'})
 }
 function mode(value){
  manual=value;document.body.classList.toggle('manual',value)
@@ -75,18 +94,15 @@ function pasteMode(value){
  send.setAttribute('aria-label',value?'Añadir respuesta':'Enviar')
 }
 $('#clear').onclick=()=>{
- clearTimeout(timer);turn=0;latest='';log.replaceChildren()
+ latest='';log.replaceChildren()
  log.hidden=$('#clear').hidden=$('#transfer').hidden=true;$('#tools').hidden=false
  document.body.classList.remove('talking')
  input.value='';pasteMode(false);mode(manual);fit()
 }
-const samples=[
- ['Agnes, ¿qué tengo pendiente para hoy?', 'Tienes tres pendientes para esta mañana.\n\n1. Revisar la factura comercial.\n2. Comparar los bultos con la lista de empaque.\n3. Confirmar la llegada del buque Agnes.\n\n¿Quieres que empecemos por la factura?'],
- ['Sí, ¿qué reviso primero?', 'Empieza por el número y la fecha de la factura. Después compara la descripción, la cantidad y el valor de cada artículo con la documentación que recibiste.']
-]
+const demoAnswer='Mensaje recibido. Esta es una respuesta de prueba.'
 $('#example').onclick=()=>{
- start();for(const [q,a] of samples){append('user',q);append('assistant',a)}
- log.scrollTop=0;input.focus()
+ if(!input.value.trim())input.value='Hola'
+ fit();form.requestSubmit()
 }
 form.onsubmit=e=>{
  e.preventDefault();const text=input.value.trim()
@@ -95,12 +111,7 @@ form.onsubmit=e=>{
  if(replying){append('assistant',text);pasteMode(false);statusBox.textContent='Respuesta añadida manualmente';input.focus();return}
  latest=text;append('user',text)
  if(manual){statusBox.textContent='Copia el mensaje, envíalo en ChatGPT y vuelve para pegar la respuesta.'}
- else{
- const sample=turn++%2
- const answer=/^(hola|buen[ao]s?)/i.test(text)?'Hola, Facundo. ¿Qué quieres preparar hoy?':/factura|aduana|pendiente/i.test(text)?samples[sample][1]:['Podemos empezar por lo más importante. ¿Qué te gustaría tener listo al final del día?','¿Prefieres que lo organicemos en una lista breve o paso a paso?'][sample]
- const item=append('assistant','Escribiendo…')
- setTimeout(()=>{if(item.isConnected){const end=log.scrollHeight-log.scrollTop-log.clientHeight<60;item.textContent=answer;if(end)log.scrollTop=log.scrollHeight}},550)
- }
+ else append('assistant',demoAnswer)
  input.focus()
 }
 $('#copy').onclick=async()=>{
