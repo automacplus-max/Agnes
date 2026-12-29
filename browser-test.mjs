@@ -12,6 +12,7 @@ for(const url of ['http://127.0.0.1:4173/Octopus/',pathToFileURL('Agnes.html').h
  await p.goto(url)
  await p.fill('#pass','corta')
  await p.click('#enter')
+ console.log('Validation:',await p.locator('#feedback').innerText())
  await p.getByText(/Faltan 7/).waitFor()
  await p.fill('#pass','demo-test-123456')
  await p.fill('#repeat','distinta')

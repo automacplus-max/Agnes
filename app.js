@@ -71,6 +71,7 @@ function feedback(msg){
 }
 function prepare(){
  $('repeat').hidden=!!raw
+ $('repeat').disabled=false;$('pass').disabled=false
  $('repeat').value='';$('pass').value=''
  $('hint').textContent=raw?(importing?'Introduce la contraseña de la copia cifrada.':'Introduce tu contraseña para abrir este espacio.'):'Primera vez en este espacio. Crea una contraseña de 12 caracteres o más y repítela para confirmarla.'
  $('enter').textContent=raw?'Desbloquear':'Crear espacio'
