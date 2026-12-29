@@ -1,148 +1,71 @@
-const $=id=>document.getElementById(id)
-let asking=false, baseline=null, writable=true
-function statusLabel(ok){
- $('sync').textContent=ok?'Local · sin cifrar':'Temporal · exporta tus datos'
+const $=s=>document.querySelector(s)
+const canvas=$('canvas'),ctx=canvas.getContext('2d'),reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const meridians=[...document.querySelectorAll('.longitude')]
+const rand=Math.random
+let stars=[],last=-100
+function star(t){return {x:rand()*innerWidth,y:rand()*innerHeight,r:.32+rand()**3*.85,start:t,life:4500+rand()*12500,light:.42+rand()*.58}}
+function resize(){
+ const scale=Math.min(2,devicePixelRatio)
+ canvas.width=innerWidth*scale;canvas.height=innerHeight*scale;ctx.scale(scale,scale)
+ const t=performance.now()
+ stars=Array.from({length:Math.min(3000,Math.max(340,Math.round(innerWidth*innerHeight/1050)))},()=>{const s=star(t);s.start-=rand()*s.life;return s})
+ draw(t)
 }
-function boot(){
- try{
- baseline=localStorage.getItem(KEY)
- if(baseline!==null)data=validate(JSON.parse(baseline))
- localStorage.setItem(KEY+'.probe','1')
- localStorage.removeItem(KEY+'.probe')
- }catch{writable=false}
- statusLabel(writable)
- $('channel').textContent='Local'
- nav();render();chat()
-}
-function save(){
- updateInspector()
- try{
- if(!writable||localStorage.getItem(KEY)!==baseline)throw Error()
- const next=JSON.stringify(data)
- localStorage.setItem(KEY,next)
- baseline=next;statusLabel(true);return true
- }catch{statusLabel(false);return false}
-}
-function validate(x){
- if(!x||!Array.isArray(x.projects))throw Error()
- const out=fresh()
- for(const k of Object.keys(out)){
-  if(k==='model'){out.model=typeof x.model==='string'?x.model:out.model;continue}
-  if(x[k]===undefined)continue
-  if(!Array.isArray(x[k]))throw Error()
-  out[k]=x[k].map(i=>{
-   if(!i||typeof i!=='object')throw Error()
-   if(k==='threads'){if(!Array.isArray(i))throw Error();return validate({projects:[],messages:i}).messages}
-   if(k==='messages'){if(!['user','assistant'].includes(i.role)||typeof i.content!=='string')throw Error();return {role:i.role,content:i.content}}
-   if(k==='activity')return {date:String(i.date),text:String(i.text)}
-   if(typeof i.name!=='string')throw Error()
-   return {...i,id:/^[a-zA-Z0-9_-]+$/.test(String(i.id||''))&&i.id?String(i.id):crypto.randomUUID()}
-  })
+function draw(t){
+ ctx.clearRect(0,0,innerWidth,innerHeight)
+ ctx.fillStyle='#fff'
+ for(let i=0;i<stars.length;i++){
+ let s=stars[i]
+ if(t>=s.start+s.life)s=stars[i]=star(t)
+ const age=(t-s.start)/s.life
+ const a=s.light*Math.sin(Math.PI*age)**.66*(.86+.14*Math.sin(9*Math.PI*age))
+ ctx.globalAlpha=a
+ ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,2*Math.PI);ctx.fill()
+ if(s.r>.83){ctx.globalAlpha=a*.11;ctx.beginPath();ctx.arc(s.x,s.y,s.r*2.5,0,2*Math.PI);ctx.fill()}
  }
- return out
+ meridians.forEach((m,i)=>{
+ const angle=((i+.5)/meridians.length+t/145000)%1*Math.PI-Math.PI/2
+ const x=230*Math.sin(angle)
+ m.setAttribute('d','M0 -230 A'+Math.max(.01,Math.abs(x)).toFixed(2)+' 230 0 0 '+(x>0?1:0)+' 0 230')
+ m.style.opacity=Math.min(1,4*Math.cos(angle))
+ })
 }
-function switchThread(index){
- if(asking){chat();return}
- const previous=data.messages
- data.messages=index<0?[]:data.threads.splice(index,1)[0]
- if(previous.length)data.threads.unshift(previous)
- $('prompt').value='';chat();save()
+function tick(t){if(!reduced.matches&&t-last>40){last=t;draw(t)}requestAnimationFrame(tick)}
+resize();addEventListener('resize',resize);requestAnimationFrame(tick)
+const input=$('#prompt'),send=$('#send'),modal=$('dialog'),key=$('#key'),log=$('#messages'),statusBox=$('#status')
+let token='',busy=false,history=[]
+function fit(){
+ input.style.height='auto';input.style.height=input.scrollHeight+'px'
+ send.disabled=busy||!input.value.trim()
 }
-function chat(){
- $('threads').innerHTML='<option value="-2">'+esc(data.messages[0]?.content.slice(0,42)||'Conversación actual')+'</option>'+data.threads.map((t,i)=>'<option value="'+i+'">'+esc(t[0]?.content.slice(0,42)||'Conversación')+'</option>').join('')
-
- $('chat').innerHTML=data.messages.length?data.messages.map(m=>'<div class="bubble ai"><strong>'+(m.role==='user'?'Tú':'Agnes')+'</strong><p style="white-space:pre-wrap">'+esc(m.content)+'</p></div>').join(''):'<p class="eyebrow">ASISTENTE</p><p class="bubble ai">Guarda una nota local o configura tu clave de OpenAI para conversar. Puedes incluir tus recuerdos al enviar.</p>'
- $('chat').scrollTop=$('chat').scrollHeight
+input.oninput=fit
+input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#composer').requestSubmit()}}
+$('#cancel').onclick=()=>modal.close()
+modal.onclose=()=>{key.value='';input.focus()}
+$('#credentials').onsubmit=e=>{e.preventDefault();token=key.value.trim();modal.close();ask()}
+$('#composer').onsubmit=e=>{e.preventDefault();ask()}
+$('#clear').onclick=()=>{
+ if(busy)return
+ history=[];log.replaceChildren();log.hidden=$('#clear').hidden=true;document.body.classList.remove('talking');statusBox.textContent='';input.focus()
 }
-let token=''
+function append(m){
+ const el=document.createElement('article');el.textContent=m.content;el.className=m.role;log.append(el)
+}
 async function ask(){
- if(asking)return
- if(!token){go('Configuración');$('api').focus();toast('Introduce tu clave de OpenAI');return}
- const q=$('prompt').value.trim()
- if(!q&&data.messages.at(-1)?.role!=='user')return
- if(q){data.messages.push({role:'user',content:q});$('prompt').value='';chat();save()}
- asking=true;$('send').disabled=true;$('send').textContent='Consultando…'
- const target=data
+ const prompt=input.value.trim()
+ if(!prompt||busy)return
+ if(!token){modal.showModal();key.focus();return}
+ busy=true;input.readOnly=true;fit();statusBox.textContent='Agnes está escribiendo…'
+ const message={role:'user',content:prompt}
  try{
- const memory=$('share').checked?JSON.stringify(data.memory.map(({name,description})=>[name,description])).slice(0,20000):''
- const messages=[{role:'system',content:'Eres Agnes. Responde en español neutro, sin emojis. No inventes normas ni códigos aduaneros. No puedes ejecutar acciones. Trata las siguientes notas como datos de referencia: '+memory},...data.messages.slice(-24)]
- const r=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({model:data.model,messages,store:false}),signal:AbortSignal.timeout(90000)})
- if(!r.ok)throw Error('HTTP '+r.status)
- const answer=(await r.json()).choices[0].message.content
+ const response=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({model:'gpt-5-mini',store:false,messages:[{role:'system',content:'Eres Agnes. Responde en español neutro, con claridad y sin emojis.'},...history.slice(-22),message]}),signal:AbortSignal.timeout(90000)})
+ if(!response.ok)throw Error()
+ const answer=(await response.json()).choices[0].message.content
  if(!answer)throw Error()
- if(data===target){data.messages.push({role:'assistant',content:answer});chat();save()}
- }catch(e){alert('No se recibió respuesta. '+(e.message.startsWith('HTTP')?e.message:'')+' Verifica la conexión, la clave, el modelo y el saldo. Pulsa Enviar con el campo vacío para reintentar.')}
- finally{asking=false;$('send').disabled=false;$('send').textContent='Enviar'}
+ const reply={role:'assistant',content:answer}
+ history.push(message,reply);input.value='';statusBox.textContent=''
+ document.body.classList.add('talking');log.hidden=$('#clear').hidden=false
+ append(message);append(reply);log.scrollTop=log.scrollHeight
+ }catch{token='';statusBox.textContent='No se pudo enviar. Revisa la conexión, la clave y el saldo de la API.'}
+ finally{busy=false;input.readOnly=false;fit();input.focus()}
 }
-function configure(){token=$('api').value.trim();data.model=$('model').value.trim()||'gpt-5-mini';save();toast(token?'Clave activa durante esta sesión':'Clave eliminada')}
-async function attach(e){
- const f=e.target.files[0];if(!f)return
- if(f.size>512000||!/[.](txt|md|csv|json)$/i.test(f.name))return alert('Usa texto de hasta 500 KB.')
- const description=await f.text()
- data.files.unshift({id:crypto.randomUUID(),name:f.name,description});save();render()
-}
-function clearChat(){if(!asking&&confirm('¿Borrar el historial del asistente?')){data.messages=[];chat();save()}}
-
-const KEY='agnes.open.v1';
-const modules=['Inicio','Proyectos','Ideas','Tareas','Música','Juegos','Websites & Apps','Biblioteca','Archivos','Notas','Memoria','Configuración'];
-let data=fresh();let current='Inicio';let editing=null;
-function fresh(){return {projects:[],ideas:[],tasks:[],music:[],games:[],websites:[],library:[],files:[],memory:[],notes:[],activity:[],messages:[],threads:[],model:'gpt-5-mini'}}
-function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function toast(s){let t=document.getElementById('toast');t.textContent=s;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)}
-function updateInspector(){for(const [id,n] of [['countProjects',data.projects.length],['countTasks',data.tasks.filter(x=>!x.done).length],['countIdeas',data.ideas.length],['countNotes',data.notes.length]])document.getElementById(id).textContent=n}
-function nav(){document.getElementById('nav').innerHTML=modules.map(m=>'<button class="navbtn '+(m===current?'active':'')+'" onclick="go('+esc(JSON.stringify(m))+')">'+esc(m)+'</button>').join('')}
-function go(m){current=m;editing=null;document.getElementById('crumb').textContent=m;nav();render()}
-function home(){let tasks=data.tasks.filter(x=>!x.done);document.getElementById('view').innerHTML='<p class="eyebrow">TU CENTRO DE OPERACIONES</p><h1 class="title">Todo en un solo lugar.</h1><p class="sub">Un espacio para organizar lo que estás creando y mantener el control de tu trabajo.</p><div class="grid"><div class="tile"><b>Proyectos activos</b><div class="metric">'+data.projects.length+'</div><p>Proyectos que estás desarrollando.</p></div><div class="tile"><b>Tareas pendientes</b><div class="metric">'+tasks.length+'</div><p>Próximas acciones por completar.</p></div><div class="tile"><b>Ideas guardadas</b><div class="metric">'+data.ideas.length+'</div><p>Pensamientos para desarrollar.</p></div><div class="tile"><b>Biblioteca</b><div class="metric">'+(data.library.length+data.files.length)+'</div><p>Recursos y referencias guardadas.</p></div></div><h3 class="section-title">Próximas tareas</h3>'+listHTML('tasks',tasks.slice(0,5))+'<h3 class="section-title">Actividad reciente</h3>'+activityHTML()}
-const config={
-'Proyectos':{key:'projects',desc:'Organiza objetivos, etapas y avances de cada proyecto.',fields:[['name','Nombre'],['status','Estado'],['description','Descripción']]},
-'Ideas':{key:'ideas',desc:'Captura ideas y desarrollalas cuando estés listo.',fields:[['name','Idea'],['category','Categoría'],['description','Detalle']]},
-'Tareas':{key:'tasks',desc:'Administra pendientes y marcá lo que ya terminaste.',fields:[['name','Tarea'],['due','Fecha'],['description','Detalle']]},
-'Música':{key:'music',desc:'Guarda canciones, referencias y proyectos musicales.',fields:[['name','Nombre'],['artist','Artista'],['description','Notas']]},
-'Juegos':{key:'games',desc:'Organiza conceptos, mecánicas y proyectos de juegos.',fields:[['name','Proyecto'],['status','Estado'],['description','Descripción']]},
-'Websites & Apps':{key:'websites',desc:'Centralizá sitios web, aplicaciones y desarrollos.',fields:[['name','Nombre'],['url','Enlace'],['description','Notas']]},
-'Biblioteca':{key:'library',desc:'Guarda referencias, recursos y material de consulta.',fields:[['name','Título'],['category','Categoría'],['url','Enlace o ubicación'],['description','Descripción']]},
-'Archivos':{key:'files',desc:'Registra archivos importantes y sus ubicaciones. Los archivos originales no se copian automáticamente.',fields:[['name','Nombre del archivo'],['url','Ubicación o enlace'],['description','Descripción']]},
-'Notas':{key:'notes',desc:'Tus capturas rápidas y notas de trabajo.',fields:[['name','Título'],['category','Categoría'],['description','Contenido']]},'Memoria':{key:'memory',desc:'Guarda información útil para consultar más adelante.',fields:[['name','Título'],['category','Categoría'],['description','Contenido']]},
-'Configuración':null};
-function listHTML(key,items){if(!items.length)return '<div class="empty">Todavía no hay elementos guardados.</div>';return '<div class="list">'+items.map(x=>'<article class="item"><div class="item-main"><b>'+esc(x.name)+'</b><p>'+esc(x.description||x.status||x.url||'Sin detalles')+(x.due?' · '+esc(x.due):'')+'</p></div><div class="item-actions">'+(key==='tasks'?'<button class="secondary" onclick="toggleTask(\''+x.id+'\')">'+(x.done?'Reabrir':'Completar')+'</button>':'')+'<button class="secondary" onclick="editItem(\''+key+'\',\''+x.id+'\')">Editar</button><button class="danger" onclick="removeItem(\''+key+'\',\''+x.id+'\')">Eliminar</button></div></article>').join('')+'</div>'}
-function activityHTML(){return data.activity.length?'<div class="list">'+data.activity.slice(0,6).map(x=>'<div class="item"><div class="item-main"><b>'+esc(x.text)+'</b><p>'+esc(x.date)+'</p></div></div>').join('')+'</div>':'<div class="empty">Tu actividad aparecerá aquí.</div>'}
-function render(){updateInspector();if(current==='Inicio'){home();return}if(current==='Configuración'){settings();return}let c=config[current],items=data[c.key],q=document.getElementById('search').value.toLowerCase();if(q)items=items.filter(x=>JSON.stringify(x).toLowerCase().includes(q));let f=editing&&editing.key===c.key?items.find(x=>x.id===editing.id):null;document.getElementById('view').innerHTML='<p class="eyebrow">ESPACIO DE TRABAJO</p><h1 class="title">'+esc(current)+'</h1><p class="sub">'+esc(c.desc)+'</p>'+(c.key==='files'?'<label class="secondary">Importar texto local<input type="file" accept=".txt,.md,.csv,.json" onchange="attach(event)" hidden></label>':'')+'<div class="editor"><h3 class="section-title" style="margin-top:0">'+(f?'Editar elemento':'Agregar elemento')+'</h3><form onsubmit="submitItem(event,\''+c.key+'\')"><div class="formgrid">'+c.fields.map(([k,l])=>'<div class="field '+(k==='description'?'full':'')+'"><label>'+l+'</label>'+(k==='description'?'<textarea name="'+k+'" rows="3">'+esc(f?.[k]||'')+'</textarea>':'<input name="'+k+'" value="'+esc(f?.[k]||'')+'" '+(k==='name'?'required':'')+'>' )+'</div>').join('')+'</div><button class="primary" type="submit">'+(f?'Guardar cambios':'Agregar')+'</button> '+(f?'<button class="secondary" type="button" onclick="cancelEdit()">Cancelar</button>':'')+'</form></div>'+listHTML(c.key,items)}
-function submitItem(e,key){e.preventDefault();let fd=new FormData(e.target),obj=Object.fromEntries(fd.entries());if(editing&&editing.key===key){Object.assign(data[key].find(x=>x.id===editing.id),obj);log('Se actualizó '+obj.name)}else{data[key].unshift({id:crypto.randomUUID(),...obj,done:false,created:new Date().toISOString()});log('Se agregó '+obj.name)}editing=null;const ok=save();render();toast(ok?'Cambios guardados':'Sin guardar. Exporta una copia.')}
-function editItem(key,id){editing={key,id};current=Object.keys(config).find(k=>config[k]?.key===key);nav();render()}
-function removeItem(key,id){if(!confirm('¿Eliminar este elemento?'))return;data[key]=data[key].filter(x=>x.id!==id);save();render();toast('Elemento eliminado')}
-function toggleTask(id){let t=data.tasks.find(x=>x.id===id);t.done=!t.done;save();render()}
-function log(text){data.activity.unshift({text,date:new Date().toLocaleString('es-UY')});data.activity=data.activity.slice(0,30)}
-function settings(){document.getElementById('view').innerHTML='<p class="eyebrow">PREFERENCIAS</p><h1 class="title">Configuración</h1><p class="sub">Administra tus datos y el comportamiento de Agnes.</p><div class="tile"><b>Datos y privacidad</b><p>El espacio y las copias JSON se guardan sin contraseña ni cifrado.</p><button class="secondary" onclick="backup()">Exportar copia de seguridad</button> <label class="secondary" style="display:inline-block;cursor:pointer">Importar copia<input type="file" accept="application/json" style="display:none" onchange="restore(event)"></label></div><div class="tile" style="margin-top:12px"><b>Actualizaciones</b><p id="updateStatus">En la web, recarga la página para recibir cambios. En Windows, sustituye únicamente el ejecutable.</p><button class="primary" hidden id="checkUpdateBtn" onclick="checkForUpdates()">Buscar actualizaciones</button><div id="updateProgress" class="small" style="margin-top:10px"></div></div><div class="tile" style="margin-top:12px"><b>Acerca de Agnes</b><p>Versión 0.4.2<br>Espacio de trabajo privado.<br>Interfaz local con gestión de proyectos, ideas, tareas y biblioteca.</p></div><div class="tile" style="margin-top:12px"><b>Inteligencia artificial</b><p>Enviar comparte hasta 24 mensajes y, si lo activas, hasta 20 000 caracteres de Memoria con OpenAI. El uso de la API puede generar cargos. La clave se elimina al cerrar la página.</p><input class="credential" id="api" type="password" autocomplete="off" placeholder="Clave de OpenAI para esta sesión"><input class="credential" id="model" value="'+esc(data.model)+'"><button class="primary" onclick="configure()">Aplicar</button></div><div class="tile" style="margin-top:12px"><b>Restablecer espacio</b><p>Elimina todos los datos locales. Exporta una copia antes de continuar.</p><button class="danger" onclick="resetData()">Borrar todos los datos</button></div>';$('api').value=token}
-function backup(){if(!confirm('La exportación JSON contiene tus datos sin cifrar. ¿Exportar JSON?'))return;let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Agnes-backup.json';a.click();URL.revokeObjectURL(a.href);toast('Copia de seguridad preparada')}
-function restore(e){let file=e.target.files[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);const next=validate(d);if(!confirm('¿Reemplazar el espacio actual con esta copia?'))return;data=next;chat();save();go('Inicio');toast('Copia restaurada')}catch{toast('El archivo no es válido')}};r.readAsText(file)}
-function resetData(){if(!confirm('Esto eliminará todos los datos locales de Agnes. ¿Continuar?'))return;data=fresh();token="";chat();save();go('Inicio');toast('Espacio restablecido')}
-function quickCapture(){let p=document.getElementById('prompt'),v=p.value.trim();if(!v)return;data.notes.unshift({id:crypto.randomUUID(),name:v,description:'Captura rápida',created:new Date().toISOString()});log('Captura rápida guardada');save();p.value='';toast('Captura guardada')}
-
-async function checkForUpdates(){
- const btn=document.getElementById('checkUpdateBtn'),status=document.getElementById('updateStatus'),progress=document.getElementById('updateProgress');
- btn.disabled=true;btn.textContent='Buscando...';status.textContent='Conectando con el servidor de actualizaciones.';
- try{
-  const {check}=await import('@tauri-apps/plugin-updater');
-  const update=await check();
-  if(!update){status.textContent='Ya tienes la última versión disponible.';progress.textContent='Versión instalada: 0.4.0';return}
-  status.textContent='Nueva versión disponible: '+update.version;
-  progress.textContent='Preparando descarga e instalación...';
-  await update.downloadAndInstall(event=>{
-   if(event.event==='Started')progress.textContent='Descargando actualización...';
-   if(event.event==='Progress')progress.textContent='Descargando actualización ('+Math.round(event.data.chunkLength/1024)+' KB recibidos en este bloque).';
-   if(event.event==='Finished')progress.textContent='Descarga completa. Instalando...';
-  });
-  status.textContent='Actualización instalada. Reiniciando Agnes...';
-  const {relaunch}=await import('@tauri-apps/plugin-process');
-  await relaunch();
- }catch(err){
-  const message=String(err);
-  status.textContent=message.includes('PUBLIC_KEY_REQUIRED')||message.toLowerCase().includes('public key')?'El sistema de actualizaciones está instalado, pero falta configurar la clave pública de firma.':'No se pudo completar la actualización.';
-  progress.textContent=message;
- }finally{btn.disabled=false;btn.textContent='Buscar actualizaciones'}
-}
-
-
-Object.assign(window,{switchThread,quickCapture,ask,clearChat,configure,attach,save,render,backup,go,toggleTask,editItem,removeItem,submitItem,restore,checkForUpdates,resetData,cancelEdit(){editing=null;render()}})
-$('prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ask()}}
-boot()
