@@ -53,3 +53,24 @@ body:not(.talking) #status{font-size:13px;line-height:1.45}
 
 #status:empty{display:none}
 article{text-shadow:0 1px 4px #112b44}
+#messages{overflow-anchor:none;min-height:0;scroll-padding-block:24px}
+article.assistant{white-space:normal;color:#f0f4f8;line-height:1.68;margin-bottom:32px}
+.assistant :is(h2,h3,h4){text-wrap:balance;line-height:1.3;letter-spacing:-.018em;color:#fffaf0;margin:1.55em 0 .6em}
+.assistant h2{font-size:clamp(23px,3vw,29px)}
+.assistant h2:first-child{margin-top:0}
+.assistant h2:not(:first-child){padding-top:1em;border-top:1px solid #e3c28b50}
+.assistant h3{font-size:1.33em}
+.assistant h4{font-size:1.12em}
+.assistant :is(p,ul,ol,dl){margin:0 0 1em}
+.assistant :is(ul,ol){padding-left:1.6em}
+.assistant li{margin:.34em 0;padding-left:.2em}
+.assistant li::marker{color:#efcf93}
+.assistant :is(dt,strong){font-weight:700;color:#fff}
+.assistant dd{margin:0 0 .9em}
+.assistant blockquote{border-left:3px solid #dfbb75;padding:.4em 1em;margin:1.25em 0;font-style:italic;color:#fae7c2}
+.assistant table{width:100%;border-collapse:collapse;text-align:left;margin:1.3em 0;font-size:.94em;line-height:1.5}
+.assistant :is(td,th){padding:.75em .6em;vertical-align:top;border-bottom:1px solid #ffffff32}
+.assistant :is(td,th):first-child{width:26%;min-width:7.4em;padding-left:0;white-space:nowrap}
+.assistant th{color:#f5dbac;border-color:#d6b47788}
+.assistant s{color:#c0cfdd}
+.assistant u{text-decoration-color:#e2bc73;text-underline-offset:4px}

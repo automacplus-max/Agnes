@@ -19,8 +19,10 @@ input.addEventListener('beforeinput',e=>{
 send.addEventListener('click',sendMessage)
 function append(role,content){
  const item=document.createElement('article')
- item.className=role;item.textContent=content
- log.append(item);log.scrollTop=log.scrollHeight
+ item.className=role
+ if(role==='assistant')item.append($('#answer').content.cloneNode(true))
+ else item.textContent=content
+ log.append(item)
  return item
 }
 function start(){
@@ -36,9 +38,11 @@ function sendMessage(){
  const text=input.value.trim()
  if(!text){input.focus();return}
  input.value='';fit();start()
- append('user',text)
- append('assistant','Mensaje recibido.')
- input.focus()
+ const question=append('user',text)
+ const response=append('assistant')
+ const anchor=question.offsetHeight>log.clientHeight*.35?response:question
+ log.scrollTop+=anchor.getBoundingClientRect().top-log.getBoundingClientRect().top-24
+ input.focus({preventScroll:true})
 }
 
 fit()
