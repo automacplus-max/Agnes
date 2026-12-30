@@ -27,6 +27,7 @@ for(const url of ['http://127.0.0.1:4173/Octopus/',pathToFileURL('Agnes.html').h
  await type('a. Alpha');await shift();await type('Beta');await check('alpha')
  assert.equal(await field.locator('ol[type="a"] li').count(),2)
  await p.click('#send')
+ console.log('layout',await field.evaluate(el=>[el,el.parentElement,el.parentElement.parentElement].map(x=>[x.id,x.offsetWidth,x.offsetHeight])))
  await field.fill('Hola mundo')
  await field.press('Control+a')
  await field.press('Control+b')

@@ -116,3 +116,5 @@ button:hover,#formats button[aria-pressed=true]{background:#ffffff18;color:#ffe0
 .writing .actions{display:none}
 .thinking{color:#f3d298;animation:pulse 1.25s ease-in-out infinite}
 @media(max-width:600px){#prompt{font-size:16px}.actions button{padding:9px}.user .body{padding:8px 13px}#messages{padding:0 4px}}
+#prompt{min-height:1.5em;display:block;cursor:text}
+#composer{flex:none;min-width:0;width:100%}
