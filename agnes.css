@@ -130,7 +130,7 @@ button:hover,#formats button[aria-pressed=true]{background:#ffffff18;color:#ffe0
 .tile img{width:70px;height:70px;background:#203c53}
 .tile button,#viewer button{position:absolute;top:3px;right:3px;background:#0a1c32e8;color:white;line-height:21px;padding:0;border-radius:50%;width:22px}
 .gallery{justify-content:flex-end}
-.gallery img{max-width:100%;width:auto;max-height:200px;min-width:0}
+.gallery img{max-width:100%;width:auto;max-height:200px;min-width:44px;min-height:44px}
 .gallery img:not(:only-child){width:100px;height:100px}
 .gallery:not(:last-child){margin-bottom:8px}
 #viewer{background:transparent;border:0;padding:0;outline:0}
@@ -141,7 +141,7 @@ button:hover,#formats button[aria-pressed=true]{background:#ffffff18;color:#ffe0
 .user .body{width:fit-content;margin-left:auto}
 .user.compact .actions button{padding:5px}
 .user.compact .actions svg{width:15px;height:15px}
-.user:before{content:"";position:absolute;inset:-5px -6px -6px -18px;z-index:0}
+.user:before{content:"";position:absolute;inset:-5px 0 -6px -18px;z-index:0}
 .user .body,.user .actions{position:relative}
 @media(hover:hover) and (pointer:fine){
 .user .actions{opacity:0;transition:opacity .14s}
