@@ -57,7 +57,7 @@ for(const url of ['http://127.0.0.1:4173/Octopus/',pathToFileURL('Agnes.html').h
  await p.click('#send')
  assert.equal(await p.locator('article.assistant').count(),4)
  assert(await p.locator('#messages').evaluate(el=>el.scrollWidth<=el.clientWidth))
- const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aX8AAAAASUVORK5CYII=','base64')
+ const png=await p.screenshot({clip:{x:0,y:0,width:1,height:1}})
  await p.setInputFiles('#files',{name:'pic.png',mimeType:'image/png',buffer:png})
  await p.waitForFunction(()=>document.querySelector('#tray img')?.naturalWidth===1)
  await p.click('[aria-label="Quitar imagen"]')
