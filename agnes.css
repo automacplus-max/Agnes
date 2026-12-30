@@ -74,3 +74,45 @@ article.assistant{white-space:normal;color:#f0f4f8;line-height:1.68;margin-botto
 .assistant th{color:#f5dbac;border-color:#d6b47788}
 .assistant s{color:#c0cfdd}
 .assistant u{text-decoration-color:#e2bc73;text-underline-offset:4px}
+.atlas{will-change:opacity;contain:layout style}
+.beacon{display:block;position:absolute;left:50%;top:50%;width:1.58%;aspect-ratio:1;border-radius:50%;margin:-.79%;background:#ffe4af;box-shadow:0 0 6px #f9d69488;will-change:transform,opacity;animation:none}
+.talking main{padding-top:0;width:min(742px,94vw)}
+#messages,#prompt{scrollbar-width:none;-ms-overflow-style:none;overscroll-behavior:contain}
+#messages::-webkit-scrollbar,#prompt::-webkit-scrollbar{display:none}
+#messages{padding:0 9px;mask-image:none;will-change:scroll-position;position:relative;overflow-x:hidden}
+#messages section{display:flow-root;padding:6px 0 12px}
+#messages section:last-child{min-height:100%}
+article,article.assistant{white-space:normal;text-shadow:none;line-height:1.55;margin:0 0 11px}
+article.user{padding:0;margin:0 0 9px auto;max-width:88%;background:none}
+.user .body{background:#ffffff16;padding:9px 16px;border-radius:19px;white-space:pre-wrap}
+.assistant :is(h2,h3,h4){margin:1em 0 .4em}
+.assistant h2{font-size:1.45em}
+.assistant h3{font-size:1.21em}
+.assistant h3,.assistant h2:not(:first-child){border-top:1px solid #d9e4ed38;padding-top:.85em;margin-top:1em}
+.assistant :is(p,ul,ol,dl){margin:0 0 .7em}
+.assistant :is(ul,ol),.user :is(ul,ol),#prompt :is(ul,ol){padding-left:1.32em}
+.assistant li{margin:.19em 0;padding-left:.04em}
+.assistant blockquote{padding:.2em .8em;margin:.8em 0}
+.assistant dd{margin-bottom:.6em}
+.assistant table{margin:.75em 0}
+.assistant :is(th,td){padding-block:.52em}
+#prompt{font:15px/1.48 "Segoe UI",Arial,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;flex:1;min-width:0;max-height:min(26dvh,220px);overflow-y:auto;outline:none;position:relative}
+#prompt.blank:before{content:attr(data-hint);position:absolute;pointer-events:none;color:#bdcbd7}
+#prompt :is(ol,ul),.user :is(ol,ul){margin:0}
+#prompt li,.user li{padding-left:.15em}
+#composer{isolation:isolate;z-index:2}
+#formats,#more,#notice{position:fixed;z-index:10;background:#0a2035;color:#f4f7fb;border:1px solid #ebd19d45;box-shadow:0 7px 23px #06172766;border-radius:13px;padding:4px;display:flex}
+#formats button{width:36px;height:34px;padding:4px;font-size:16px}
+#formats button,#more button,.actions button{border-radius:9px}
+#more{flex-direction:column;max-width:95vw}
+#more button{text-align:left;font-size:14px;padding:11px 13px}
+button:hover,#formats button[aria-pressed=true]{background:#ffffff18;color:#ffe0a2}
+.actions{display:flex;align-items:center;margin-top:3px;gap:1px}
+.user .actions{justify-content:flex-end}
+.actions button,#back{color:#c1d1df;display:flex;padding:6px}
+.actions svg{width:16px;height:16px;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#back{font-size:13px;align-self:flex-start;padding:8px}
+#notice{left:50%;transform:translateX(-50%);bottom:100px;font-size:14px;padding:9px 15px}
+.writing .actions{display:none}
+.thinking{color:#f3d298;animation:pulse 1.25s ease-in-out infinite}
+@media(max-width:600px){#prompt{font-size:16px}.actions button{padding:9px}.user .body{padding:8px 13px}#messages{padding:0 4px}}
