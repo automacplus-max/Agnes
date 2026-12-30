@@ -11,7 +11,7 @@ for(const url of ['http://127.0.0.1:4173/Octopus/',pathToFileURL('Agnes.html').h
  p.setDefaultTimeout(6000)
  p.on('pageerror',e=>console.log(e.message))
  await p.goto(url)
- await p.waitForFunction(()=>document.querySelector('#model').textContent.includes('·'))
+ await p.waitForFunction(()=>document.querySelector('#model').textContent !== '…')
  console.log('Chrome local:',await p.locator('#model').innerText())
  await p.addInitScript(()=>{
  Object.defineProperty(window,'LanguageModel',{configurable:true,value:{
@@ -127,7 +127,7 @@ for(const url of ['http://127.0.0.1:4173/Octopus/',pathToFileURL('Agnes.html').h
  await p.waitForFunction(async()=> (await navigator.clipboard.readText()).includes('☑ Revisar factura'))
  await p.evaluate(()=>Object.defineProperty(window,'LanguageModel',{value:undefined}))
  await field.fill('Sin acceso');await field.press('Enter')
- await last.getByText(/Gemini Nano no está disponible/).waitFor()
+ await last.getByText(/El modelo no está disponible/).waitFor()
  await p.close()
 }
 }finally{await browser.close();server.httpServer.close()}

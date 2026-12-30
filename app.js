@@ -271,13 +271,13 @@ const accepts=images=>({
  expectedInputs:[{type:'text',languages:['es']},...(images?[{type:'image'}]:[])],
  expectedOutputs:[{type:'text',languages:['es']}]
 })
-const unavailable='Gemini Nano no está disponible en este equipo. Abre Agnes en Chrome de escritorio actualizado y revisa la compatibilidad en chrome://on-device-internals.'
+const unavailable='El modelo no está disponible en este equipo. Abre Agnes en Chrome de escritorio actualizado y revisa la compatibilidad en chrome://on-device-internals.'
 async function state(images=false){
  if(!window.LanguageModel?.availability)return 'unavailable'
  try{return await window.LanguageModel.availability(accepts(images))}catch{return 'unavailable'}
 }
 function label(s){
- modelButton.textContent='Gemini Nano · '+({available:'Disponible',downloadable:'Descargar',downloading:'Descargando',unavailable:'No disponible'}[s]||s)
+ modelButton.textContent=({available:'Disponible',downloadable:'Descargar',downloading:'Descargando',unavailable:'No disponible'}[s]||s)
 }
 function settings(images,signal){
  return {...accepts(images),signal,monitor(m){m.addEventListener('downloadprogress',e=>label('Descargando '+Math.floor(e.loaded*100)+' %'))}}
@@ -290,11 +290,11 @@ async function prepare(){
  try{
  const s=await state();label(s)
  if(s==='unavailable'){alert(unavailable);return}
- if(s==='available'){notify('Gemini Nano está disponible en Chrome.');return}
- if(s==='downloadable'&&!confirm('Chrome descargará Gemini Nano en este equipo. Puede ocupar varios GB. Continúa solo si tienes permiso y espacio disponible.'))return
+ if(s==='available'){notify('El modelo está disponible en Chrome.');return}
+ if(s==='downloadable'&&!confirm('Chrome descargará el modelo en este equipo. Puede ocupar varios GB. Continúa solo si tienes permiso y espacio disponible.'))return
  label('Preparando…')
  session=await window.LanguageModel.create(settings(false))
- label('available');notify('Gemini Nano está listo.')
+ label('available');notify('El modelo está listo.')
  }catch{label(await state());alert('Chrome no pudo preparar el modelo. Comprueba el espacio libre y los permisos del navegador.')}
  finally{session?.destroy();preparing=false}
 }
@@ -337,7 +337,7 @@ function nano(turn,body,a,question){
  if(s!=='available'){
  if(images.length&&s==='unavailable')return fail('Chrome no admite el análisis de imágenes en este equipo. Intenta enviar solo texto.')
  label(s)
- return fail(s==='unavailable'?unavailable:'Pulsa Gemini Nano debajo del chat para preparar el modelo. Después selecciona Reintentar en el menú del mensaje.')
+ return fail(s==='unavailable'?unavailable:'Pulsa «Descargar» debajo del chat para preparar el modelo. Después selecciona Reintentar en el menú del mensaje.')
  }
  const history=Array.from(log.querySelectorAll('section')).filter(t=>t!==turn&&t.children.length===2&&!t.lastChild.dataset.error).slice(-4)
  const initialPrompts=[{role:'system',content:'Eres Agnes. Responde en español neutro con claridad y sin emojis. No inventes información. No tienes acceso a internet ni puedes actuar fuera de este chat.'}]
@@ -360,7 +360,7 @@ function nano(turn,body,a,question){
  }
  body.classList.add('nanoText')
  body.append(make('span','Pensando…','thinking'))
- generate().catch(err=>fail(err.name==='QuotaExceededError'?'El texto supera el contexto disponible. Prueba una consulta más corta.':'Chrome no pudo completar la respuesta. Revisa la disponibilidad de Gemini Nano y vuelve a intentarlo.'))
+ generate().catch(err=>fail(err.name==='QuotaExceededError'?'El texto supera el contexto disponible. Prueba una consulta más corta.':'Chrome no pudo completar la respuesta. Revisa la disponibilidad del modelo y vuelve a intentarlo.'))
 }
 
 function answer(turn){
