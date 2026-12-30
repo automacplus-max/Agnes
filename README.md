@@ -1,27 +1,42 @@
-# Octopus portátil para Windows x64
+# Agnes · 0.7.0
 
-En [Actions](https://github.com/automacplus-max/Octopus/actions/workflows/windows-build.yml), abre la compilación correcta de main y descarga OCTOPUS-Portable. Extrae el ZIP a una carpeta con permisos de escritura en tu pendrive. Ejecuta octopus.exe. Requiere WebView2 de Microsoft y un equipo de confianza.
+Agnes es una interfaz de conversación en español con un editor enriquecido, imágenes adjuntas, formularios y listas interactivas. El repositorio conserva el nombre Octopus para mantener los enlaces existentes.
 
-## Primer uso
+## Uso
 
-Crea una contraseña de 12 caracteres como mínimo. No hay recuperación sin ella. Si usaste 0.2 en este equipo, puedes importar su almacenamiento anterior al crear el espacio. La copia anterior no se elimina. También puedes importar una exportación JSON desde Configuración.
+- Pulsa Enter para enviar y Mayús + Enter para añadir una línea. Para iniciar una lista, escribe `1. `, `a. ` o `- `. Sal de la lista con Mayús + Enter sobre un elemento vacío.
+- Selecciona texto para darle formato. Adjunta imágenes con el clip, Ctrl + V o arrastrándolas al editor.
+- Escribe «Formulario: Nombre, Fecha, Prioridad» o «Lista de tareas: Revisar, Firmar, Archivar». Estos controles funcionan localmente.
+- Desde cada mensaje puedes copiar, descargar, reintentar o continuar la conversación en un chat nuevo.
 
-Los proyectos, conversaciones, recuerdos y preferencias se guardan en Octopus.vault mediante AES-GCM de 256 bits y PBKDF2-SHA256 con 600 000 iteraciones. Octopus.lock evita que dos instancias escriban a la vez. No abras el mismo espacio desde carpetas sincronizadas simultáneamente.
+El historial vive en la pestaña. Descarga lo que necesites antes de recargar o cerrar. Esta versión no abre los archivos cifrados de Octopus 0.3 ni utiliza su pantalla de contraseña.
 
-## Asistente
+## Motor de conversación
 
-En Configuración introduce una clave de API de OpenAI y pulsa Aplicar. Se requiere saldo de API. La clave dura hasta el bloqueo o cierre. El modelo se puede cambiar. Enter envía y Mayús + Enter crea una línea. Nota guarda el texto sin enviarlo. Nueva conserva la conversación en el selector.
+La versión 0.7.0 incorpora detección de Gemini Nano en Chrome. Su disponibilidad depende del dispositivo y del navegador. El modelo requiere una descarga inicial en equipos compatibles. El flujo de pruebas comprueba la integración con respuestas simuladas. No garantiza que el modelo esté disponible en cada equipo.
 
-Cada consulta incluye hasta 24 mensajes de esa conversación. La casilla de Memoria añade hasta 20 000 caracteres de los títulos y descripciones que hayas escrito en Memoria. No compartas datos de terceros sin autorización. Los archivos de texto importados quedan en Archivos y no se adjuntan automáticamente. Verifica cualquier respuesta sobre trámites en fuentes oficiales.
+## Publicación en GitHub Pages
 
-## Seguridad y copias
+1. En [Settings → Pages](https://github.com/automacplus-max/Octopus/settings/pages), selecciona **GitHub Actions** en **Build and deployment → Source**.
+2. En [Actions → Agnes Web](https://github.com/automacplus-max/Octopus/actions/workflows/pages.yml), ejecuta **Run workflow** sobre `main`.
+3. Comprueba la dirección publicada en el trabajo `deploy`. Cada cambio posterior en `main` inicia una nueva compilación.
 
-Espera a que aparezca Guardado, cierra Octopus y expulsa la unidad desde Windows. Para respaldar tu espacio copia Octopus.vault con la aplicación cerrada. Para restaurar, coloca una copia junto al ejecutable en una carpeta nueva. La exportación JSON es texto sin cifrar y contiene el historial.
-
-Bloquear recarga la aplicación. Tras diez minutos sin interacción o si se pierde el acceso al archivo, la app intenta bloquearse automáticamente. El texto sin guardar puede perderse. Una extracción brusca puede interrumpir Windows antes del bloqueo. Windows y WebView2 pueden dejar rastros locales.
-
-Para actualizar, cierra la aplicación y sustituye únicamente octopus.exe. Las ediciones portátiles no instalan actualizaciones. No uses claves de firma generadas como artefactos. Los instaladores por etiqueta requieren un nuevo par de claves externo, variable TAURI_SIGNING_PUBLIC_KEY y secretos TAURI_SIGNING_PRIVATE_KEY y TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
+Pages publica una web estática. No incluyas datos de clientes, contraseñas ni claves de API en el repositorio o en los archivos publicados.
 
 ## Desarrollo
 
-Con Node 20, Rust y los requisitos de Tauri 2 para Windows, ejecuta npm install, node test.mjs y npm run tauri build -- --no-bundle. El frontend se genera en build/ desde index.html y app.js. La carpeta dist histórica no participa.
+Con Node.js 22, ejecuta `npm install` y `npm run dev`. Los archivos de la interfaz son `index.html`, `agnes.css`, `app.js` y los recursos de `public/`. Vite genera `build/`. El directorio histórico `dist/` no participa.
+
+Para reproducir las comprobaciones web con Chrome instalado:
+
+```sh
+node test.mjs
+npm run build -- --base=/Octopus/
+node portable.mjs
+npm install --no-save playwright-core
+node browser-test.mjs
+```
+
+El proyecto de Windows reside en `src-tauri/`. Su compilación requiere Rust y los requisitos de Tauri 2. La disponibilidad del modelo en Chrome no implica disponibilidad en WebView2.
+
+[Historial de cambios](CHANGELOG.md) · [Compilaciones de Windows](https://github.com/automacplus-max/Octopus/actions/workflows/windows-build.yml)

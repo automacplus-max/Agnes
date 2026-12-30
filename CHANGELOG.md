@@ -1,4 +1,27 @@
-# Changelog
+# Historial de cambios
+
+## 0.7.0
+- Integración local de Gemini Nano con detección de disponibilidad, descarga explícita y respuestas progresivas. Sustituye el saludo fijo.
+
+## 0.6.2
+- Formularios editables, listas con casillas y exportación de respuestas.
+- Animación de escritura por carácter más rápida.
+
+## 0.6.1
+- Imágenes por archivo, pegado y arrastre. Vista ampliada y controles compactos para mensajes cortos.
+- Movimiento orbital independiente de la escritura.
+
+## 0.6.0
+- Editor enriquecido, listas automáticas, controles por mensaje y ramificación de conversaciones.
+
+## 0.5.0 a 0.5.5
+- Inicio centrado en el chat, Atlas animado y estrellas.
+- Envío con teclado o botón, respuesta estructurada y posición de lectura al inicio de cada turno.
+
+## 0.4.0 a 0.4.2
+- Transición de Octopus a Agnes y adaptación web.
+- Acceso directo sin contraseña en 0.4.2. Los datos anteriores quedan separados.
+
 
 ## 0.3.0 · Windows portátil
 - Conversaciones independientes, memoria opcional y clave de OpenAI solo para la sesión.
