@@ -11,6 +11,20 @@ for(const url of ['http://127.0.0.1:4173/Octopus/',pathToFileURL('Agnes.html').h
  p.setDefaultTimeout(6000)
  p.on('pageerror',e=>console.log(e.message))
  await p.goto(url)
+ await p.waitForFunction(()=>document.querySelector('#model').textContent.includes('·'))
+ console.log('Chrome local:',await p.locator('#model').innerText())
+ await p.addInitScript(()=>{
+ Object.defineProperty(window,'LanguageModel',{configurable:true,value:{
+ availability:async()=> 'available',
+ create:async opts=>({destroy(){},async *promptStreaming(q){
+ if(opts.expectedOutputs[0].languages[0]!=='es')throw Error()
+ yield 'Texto '
+ await new Promise(resolve=>setTimeout(resolve,400))
+ yield typeof q==='string'?q:'imagen'
+ }})
+ }})
+ })
+ await p.reload()
  const box=await p.locator('#composer').boundingBox()
  assert(box.height<=50)
  const field=p.locator('#prompt')
@@ -23,7 +37,7 @@ for(const url of ['http://127.0.0.1:4173/Octopus/',pathToFileURL('Agnes.html').h
  await shift();await shift();await type('Fin');await check('exit')
  assert.equal(await field.locator('li').count(),2)
  await field.press('Enter')
- await p.locator('article.assistant h2').first().waitFor()
+ await p.getByText(/^Texto/).first().waitFor()
  await type('a. Alpha');await shift();await type('Beta');await check('alpha')
  assert.equal(await field.locator('ol[type="a"] li').count(),2)
  await p.click('#send')
@@ -37,8 +51,8 @@ for(const url of ['http://127.0.0.1:4173/Octopus/',pathToFileURL('Agnes.html').h
  assert.equal(await p.locator('.user').last().locator('b').count(),1)
  assert.equal(await p.locator('.user').last().locator('u').count(),1)
  const last=p.locator('article.assistant').last()
- await last.locator('u').waitFor({timeout:26000})
- assert.equal(await last.locator('tbody tr').count(),6)
+ await p.getByText('Texto Hola mundo',{exact:true}).waitFor()
+ assert.equal(await last.innerText(),'Texto Hola mundo')
  assert((await p.locator('.user').last().boundingBox()).y<70)
  assert.equal(await p.locator('.beacon').count(),2)
  await p.locator('.user').last().locator('[data-act="more"]').click()
@@ -111,6 +125,9 @@ for(const url of ['http://127.0.0.1:4173/Octopus/',pathToFileURL('Agnes.html').h
  await p.context().grantPermissions(['clipboard-read','clipboard-write'])
  await last.locator('[data-act=copy]').click()
  await p.waitForFunction(async()=> (await navigator.clipboard.readText()).includes('☑ Revisar factura'))
+ await p.evaluate(()=>Object.defineProperty(window,'LanguageModel',{value:undefined}))
+ await field.fill('Sin acceso');await field.press('Enter')
+ await last.getByText(/Gemini Nano no está disponible/).waitFor()
  await p.close()
 }
 }finally{await browser.close();server.httpServer.close()}

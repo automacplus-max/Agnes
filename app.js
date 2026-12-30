@@ -266,13 +266,111 @@ function snapshot(body){
  return clone
 }
 
+const modelButton=$('#model')
+const accepts=images=>({
+ expectedInputs:[{type:'text',languages:['es']},...(images?[{type:'image'}]:[])],
+ expectedOutputs:[{type:'text',languages:['es']}]
+})
+const unavailable='Gemini Nano no está disponible en este equipo. Abre Agnes en Chrome de escritorio actualizado y revisa la compatibilidad en chrome://on-device-internals.'
+async function state(images=false){
+ if(!window.LanguageModel?.availability)return 'unavailable'
+ try{return await window.LanguageModel.availability(accepts(images))}catch{return 'unavailable'}
+}
+function label(s){
+ modelButton.textContent='Gemini Nano · '+({available:'Disponible',downloadable:'Descargar',downloading:'Descargando',unavailable:'No disponible'}[s]||s)
+}
+function settings(images,signal){
+ return {...accepts(images),signal,monitor(m){m.addEventListener('downloadprogress',e=>label('Descargando '+Math.floor(e.loaded*100)+' %'))}}
+}
+let preparing=false
+async function prepare(){
+ if(preparing)return
+ preparing=true
+ let session
+ try{
+ const s=await state();label(s)
+ if(s==='unavailable'){alert(unavailable);return}
+ if(s==='available'){notify('Gemini Nano está disponible en Chrome.');return}
+ if(s==='downloadable'&&!confirm('Chrome descargará Gemini Nano en este equipo. Puede ocupar varios GB. Continúa solo si tienes permiso y espacio disponible.'))return
+ label('Preparando…')
+ session=await window.LanguageModel.create(settings(false))
+ label('available');notify('Gemini Nano está listo.')
+ }catch{label(await state());alert('Chrome no pudo preparar el modelo. Comprueba el espacio libre y los permisos del navegador.')}
+ finally{session?.destroy();preparing=false}
+}
+modelButton.onclick=prepare
+state().then(label)
+function nano(turn,body,a,question){
+ const controller=new AbortController()
+ const {signal}=controller
+ let session,frame,streamText='',displayed=0,ended=false,first=true
+ function stop(){
+ if(active!==run)return
+ cancelAnimationFrame(frame);controller.abort()
+ session?.destroy();session=null
+ if(!streamText.trim()&&!a.dataset.error){body.textContent='Respuesta interrumpida.';a.dataset.error='1'}
+ else if(streamText)body.textContent=streamText
+ a.classList.remove('writing');active=null
+ }
+ const run={complete:stop}
+ active=run
+ function fail(message){
+ if(signal.aborted)return
+ a.dataset.error='1';streamText='';body.textContent=message;stop()
+ }
+ function paint(){
+ frame=null
+ if(signal.aborted)return
+ if(first){body.replaceChildren();first=false}
+ const next=Math.min(streamText.length,displayed+24)
+ if(next>displayed){
+ const span=make('span',streamText.slice(displayed,next),'glyph')
+ body.append(span);displayed=next
+ }
+ if(displayed<streamText.length)frame=requestAnimationFrame(paint)
+ else if(ended)stop()
+ }
+ async function generate(){
+ const images=Array.from(turn.firstChild.querySelectorAll('.gallery img'))
+ const s=await state(images.length>0)
+ if(signal.aborted)return
+ if(s!=='available'){
+ if(images.length&&s==='unavailable')return fail('Chrome no admite el análisis de imágenes en este equipo. Intenta enviar solo texto.')
+ label(s)
+ return fail(s==='unavailable'?unavailable:'Pulsa Gemini Nano debajo del chat para preparar el modelo. Después selecciona Reintentar en el menú del mensaje.')
+ }
+ const history=Array.from(log.querySelectorAll('section')).filter(t=>t!==turn&&t.children.length===2&&!t.lastChild.dataset.error).slice(-4)
+ const initialPrompts=[{role:'system',content:'Eres Agnes. Responde en español neutro con claridad y sin emojis. No inventes información. No tienes acceso a internet ni puedes actuar fuera de este chat.'}]
+ for(const t of history){
+ const q=t.firstChild.firstChild.innerText.trim(),r=t.lastChild.firstChild.innerText.trim()
+ if(q&&r)initialPrompts.push({role:'user',content:q.slice(-700)},{role:'assistant',content:r.slice(-1600)})
+ }
+ const created=await window.LanguageModel.create({...settings(!!images.length,signal),initialPrompts})
+ if(signal.aborted){created.destroy();return}
+ session=created
+ const prompt=images.length?[{role:'user',content:[{type:'text',value:question||'Describe las imágenes adjuntas.'},...images.map(value=>({type:'image',value}))]}]:question
+ const stream=session.promptStreaming(prompt,{signal})
+ for await(const chunk of stream){
+ if(signal.aborted)return
+ streamText+=chunk
+ if(!frame)frame=requestAnimationFrame(paint)
+ }
+ if(!streamText.trim())return fail('El modelo no devolvió texto. Prueba otra pregunta.')
+ ended=true;if(!frame)frame=requestAnimationFrame(paint)
+ }
+ body.classList.add('nanoText')
+ body.append(make('span','Pensando…','thinking'))
+ generate().catch(err=>fail(err.name==='QuotaExceededError'?'El texto supera el contexto disponible. Prueba una consulta más corta.':'Chrome no pudo completar la respuesta. Revisa la disponibilidad de Gemini Nano y vuelve a intentarlo.'))
+}
+
 function answer(turn){
  const body=document.createElement('div'),a=article('assistant',body)
  const question=turn.firstChild.firstChild.innerText
- const original=interaction(question)||$('#answer').content
+ const original=interaction(question)
  const complex=question.length>180||(question.match(/\?/g)||[]).length>1||question.split('\n').length>4
  turn.append(a);anchor(turn)
  a.classList.add('writing')
+ if(!original)return nano(turn,body,a,question)
  let frame=0
  function complete(){
  cancelAnimationFrame(frame)

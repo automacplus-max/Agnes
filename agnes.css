@@ -170,3 +170,6 @@ button:hover,#formats button[aria-pressed=true]{background:#ffffff18;color:#ffe0
 .task input:checked+span{text-decoration:line-through;opacity:.62}
 .addTask{display:flex;gap:8px;margin-top:15px}
 @media(max-width:560px){.questionnaire{grid-template-columns:1fr}.widget{padding:13px}.widget input,.widget select{font-size:16px!important}}
+#model{display:block;align-self:center;margin:6px auto 0;color:#d5deea;font-size:12px;padding:5px 10px;border-radius:14px;flex:none}
+#model:hover{color:#f1d5a0}
+.nanoText{white-space:pre-wrap;line-height:1.62}
