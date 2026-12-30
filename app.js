@@ -10,7 +10,7 @@ function notify(text){
  clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>n.hidden=true,1800)
 }
 function fit(){
- send.classList.toggle('empty',!input.textContent.trim())
+ send.classList.toggle('empty',!input.textContent.trim()&&!tray.childElementCount)
  input.classList.toggle('blank',!input.textContent&&!input.querySelector('li'))
 }
 function pop(node,rect){
@@ -35,8 +35,48 @@ bar.onclick=e=>{
  const b=e.target.closest('button')
  if(b){command(b.dataset.mark);showMarks()}
 }
-input.onpaste=e=>{e.preventDefault();command('insertText',e.clipboardData.getData('text/plain'))}
-input.ondrop=e=>e.preventDefault()
+const tray=$('#tray'),picker=$('#files'),viewer=$('#viewer')
+let loading=0
+function openPhoto(img){
+ const big=viewer.querySelector('img')
+ big.src=img.src;big.alt=img.alt;viewer.showModal()
+}
+viewer.onclick=()=>viewer.close()
+viewer.onclose=()=>viewer.querySelector('img').removeAttribute('src')
+$('#attach').onclick=()=>picker.click()
+picker.onchange=()=>{attach([...picker.files]);picker.value=''}
+function attach(files){
+ for(const f of files){
+ if(!/^image\/(jpeg|png|webp|gif|avif|bmp)$/i.test(f.type)){notify('Elige una imagen PNG, JPG, WebP, GIF, AVIF o BMP.');continue}
+ const tile=document.createElement('div')
+ tile.className='tile'
+ const img=new Image();img.alt=f.name||'Imagen adjunta'
+ const remove=document.createElement('button')
+ remove.setAttribute('aria-label','Quitar imagen');remove.textContent='×'
+ remove.onclick=()=>{tile.remove();fit();input.focus()}
+ img.onclick=()=>openPhoto(img)
+ tile.append(img,remove);tray.append(tile)
+ const reader=new FileReader()
+ loading++
+ reader.onloadend=async()=>{
+ try{
+ if(!reader.result)throw Error()
+ img.src=reader.result;await img.decode()
+ }catch{tile.remove();notify('No se pudo abrir la imagen.')}
+ finally{loading--;fit()}
+ }
+ reader.readAsDataURL(f)
+ }
+ input.focus()
+}
+document.addEventListener('paste',e=>{
+ const files=Array.from(e.clipboardData?.files||[])
+ if(files.length){e.preventDefault();attach(files)}
+ else if(input.contains(e.target)){e.preventDefault();command('insertText',e.clipboardData.getData('text/plain'))}
+})
+form.ondragover=e=>e.preventDefault()
+form.ondrop=e=>{e.preventDefault();attach([...e.dataTransfer.files])}
+
 input.oninput=fit
 function listStart(){
  const s=selection()
@@ -101,8 +141,11 @@ const icons={
 function article(role,body){
  const a=document.createElement('article');a.className=role
  body.className='body';a.append(body)
+ const small=role==='user'&&body.textContent.trim().length<20
+ if(small)a.classList.add('compact')
  const actions=document.createElement('div');actions.className='actions'
  for(const [key,label] of Object.entries({copy:'Copiar',download:'Descargar',more:'Más opciones'})){
+ if(small&&key==='download')continue
  const b=document.createElement('button')
  b.title=label;b.setAttribute('aria-label',label);b.dataset.act=key
  b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[key]+'</svg>'
@@ -143,12 +186,14 @@ function answer(turn){
  }
  }
  for(const node of original.childNodes)flatten(body,node)
- let i=0,count=0,last=0,part,offset
+ let i=0,count=0,last=0,part,offset,budget=0
  function write(now){
- if(now<begin||now-last<27){frame=requestAnimationFrame(write);return}
+ if(now<begin){frame=requestAnimationFrame(write);return}
  if(!i)body.replaceChildren()
+ const delta=last?Math.min(36,now-last):10
  last=now
- const limit=Math.floor((now-begin)*.49)+3
+ budget+=delta*.36
+ const limit=Math.floor(budget)
  while(i<chunks.length&&count<limit){
  const c=chunks[i]
  if(c.clone){c.parent.append(c.clone);i++;continue}
@@ -167,8 +212,15 @@ function addTurn(body){
  const turn=document.createElement('section');turn.append(article('user',body));log.append(turn);answer(turn)
 }
 function sendMessage(){
- if(!input.textContent.trim()){input.focus();return}
+ if(loading){notify("Preparando imágenes…");return}
+ if(!tray.childElementCount&&!input.textContent.trim()){input.focus();return}
  const content=clean(input)
+ if(tray.childElementCount){
+ const gallery=document.createElement('div')
+ gallery.className='gallery'
+ for(const img of tray.querySelectorAll('img'))gallery.append(img.cloneNode())
+ content.prepend(gallery);tray.replaceChildren()
+ }
  input.replaceChildren();fit();bar.hidden=true
  addTurn(content);input.focus({preventScroll:true})
 }
@@ -208,7 +260,16 @@ function plain(body){
  document.body.append(box);const text=box.innerText;box.remove();return text
 }
 async function copy(body){
- const text=plain(body)
+ const text=plain(body)||'Imagen adjunta'
+ const photo=body.querySelector('img')
+ if(photo&&!body.textContent.trim()&&body.querySelectorAll('img').length===1){
+ try{
+ const c=document.createElement('canvas');c.width=photo.naturalWidth;c.height=photo.naturalHeight
+ c.getContext('2d').drawImage(photo,0,0)
+ await navigator.clipboard.write([new ClipboardItem({'image/png':new Promise(resolve=>c.toBlob(resolve))})])
+ notify('Imagen copiada');return
+ }catch{}
+ }
  try{
  if(!navigator.clipboard?.write||!window.ClipboardItem)throw Error()
  await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([text],{type:'text/plain'}),'text/html':new Blob([body.innerHTML],{type:'text/html'})})])
@@ -222,15 +283,17 @@ async function copy(body){
  notify('Mensaje copiado')
 }
 function download(msg){
- const html='<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Agnes</title><style>body{font:16px/1.6 system-ui;color:#162e45;max-width:700px;margin:4% auto;padding:20px;overflow-wrap:anywhere}table{border-collapse:collapse}td,th{border:1px solid #bcc6ce;padding:8px}blockquote{border-left:3px solid #b69357;padding-left:16px}div{white-space:pre-wrap}</style><body>'+msg.firstChild.innerHTML+'</body></html>'
+ const html='<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Agnes</title><style>body{font:16px/1.6 system-ui;color:#162e45;max-width:700px;margin:4% auto;padding:20px;overflow-wrap:anywhere}img{max-width:100%;display:block;margin:8px auto}table{border-collapse:collapse}td,th{border:1px solid #bcc6ce;padding:8px}blockquote{border-left:3px solid #b69357;padding-left:16px}div{white-space:pre-wrap}</style><body>'+msg.firstChild.innerHTML+'</body></html>'
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));a.download='Agnes-'+msg.classList[0]+'-'+Date.now()+'.html';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 log.onclick=e=>{
+ if(e.target.matches('.gallery img')){openPhoto(e.target);return}
  const b=e.target.closest('[data-act]');if(!b)return
  const msg=b.closest('article'),act=b.dataset.act
  if(act==='copy')copy(msg.firstChild)
  if(act==='download')download(msg)
  if(act==='more'){
+ menu.querySelector('[data-act=download]').hidden=!msg.classList.contains('compact')
  const toggle=target===msg&&!menu.hidden;target=msg
  if(toggle)menu.hidden=true;else pop(menu,b.getBoundingClientRect())
  }
@@ -238,6 +301,7 @@ log.onclick=e=>{
 menu.onclick=e=>{
  const act=e.target.closest('button')?.dataset.act;if(!act)return
  menu.hidden=true
+ if(act==='download'){download(target);return}
  if(act==='branch'){branch(target);return}
  finish()
  const turn=target.parentNode
@@ -254,15 +318,18 @@ const meridians=[...document.querySelectorAll('.longitude')]
 const globe=$('.atlas')
 const dots=[0,1].map(i=>{
  const el=document.createElement('span')
- el.className='beacon';globe.append(el);return el
+ el.className='satellite';el.setAttribute('aria-hidden','true')
+ el.append(document.createElement('i'));el.firstChild.className='beacon'
+ document.body.append(el);return el
 })
 function orbit(){
- const scale=globe.clientWidth/640,theta=-34*Math.PI/180
+ const scale=globe.getBoundingClientRect().width/640,theta=-34*Math.PI/180
  dots.forEach((dot,i)=>{
+ dot.style.setProperty("--size",scale*10+"px")
  const frames=[]
  let distance=0
- for(let k=0;k<=480;k++){
- const angle=k*Math.PI/240+Math.PI*i+.32
+ for(let k=0;k<=960;k++){
+ const angle=k*Math.PI/480+Math.PI*i+.32
  const x=308*Math.cos(angle),y=74*Math.sin(angle)
  const tx=scale*(x*Math.cos(theta)-y*Math.sin(theta)),ty=scale*(x*Math.sin(theta)+y*Math.cos(theta))
  if(k)distance+=Math.hypot(x-frames[k-1].x,y-frames[k-1].y)
@@ -272,7 +339,7 @@ function orbit(){
  const t=dot.getAnimations()[0]?.currentTime||0
  dot.getAnimations().forEach(a=>a.cancel())
  dot.style.transform=keys[0].transform;dot.style.opacity=keys[0].opacity
- if(!reduced.matches)dot.animate(keys,{duration:24000,iterations:Infinity}).currentTime=t
+ if(!reduced.matches)dot.animate(keys,{duration:26000,iterations:Infinity}).currentTime=t
  })
 }
 const rand=Math.random
@@ -340,14 +407,26 @@ function atlas(t){
 function tick(t){
  if(previous!==null)clock+=Math.min(34,Math.max(0,t-previous))
  previous=t
- atlas(clock)
  if(ctx&&clock-lastSky>=50)sky(clock)
  if(!reduced.matches)requestAnimationFrame(tick)
 }
-atlas(0);resize()
+atlas(0)
+function spin(){
+ for(const [i,m] of meridians.entries()){
+ m.getAnimations().forEach(a=>a.cancel())
+ if(!reduced.matches){
+ const keys=Array.from({length:121},(_,k)=>{
+ const angle=(k/120-.5)*Math.PI
+ return {transform:'scaleX('+Math.sin(angle)+')',opacity:Math.min(1,4*Math.cos(angle))}
+ })
+ m.animate(keys,{duration:145000,delay:-145000*(i+.5)/meridians.length,iterations:Infinity})
+ }
+ }
+}
+spin();resize()
 addEventListener('resize',resize)
 document.addEventListener('visibilitychange',()=>previous=null)
 if(!reduced.matches)requestAnimationFrame(tick)
-reduced.addEventListener?.('change',()=>{orbit();if(!reduced.matches){previous=null;requestAnimationFrame(tick)}})
+reduced.addEventListener?.('change',()=>{spin();orbit();if(!reduced.matches){previous=null;requestAnimationFrame(tick)}})
 }
 try{startBackground()}catch(err){console.warn('Agnes: fondo estático',err)}

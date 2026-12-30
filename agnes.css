@@ -118,3 +118,39 @@ button:hover,#formats button[aria-pressed=true]{background:#ffffff18;color:#ffe0
 @media(max-width:600px){#prompt{font-size:16px}.actions button{padding:9px}.user .body{padding:8px 13px}#messages{padding:0 4px}}
 #prompt{min-height:1.5em;display:block;cursor:text}
 #composer{flex:none;min-width:0;width:100%}
+#composer{flex-wrap:wrap;padding-left:9px;column-gap:8px}
+#attach{color:#dfd9ce;display:grid;place-items:center;width:32px;height:32px;padding:5px;border-radius:50%}
+#attach svg{width:21px;height:21px}
+#prompt{flex:1 1 0}
+#tray:empty{display:none}
+#tray,.gallery{display:flex;gap:8px;flex-wrap:wrap}
+#tray{flex-basis:100%;max-height:25vh;overflow:auto;padding:5px;scrollbar-width:none}
+.tile{position:relative}
+.tile img,.gallery img{display:block;cursor:zoom-in;border-radius:12px;object-fit:cover}
+.tile img{width:70px;height:70px;background:#203c53}
+.tile button,#viewer button{position:absolute;top:3px;right:3px;background:#0a1c32e8;color:white;line-height:21px;padding:0;border-radius:50%;width:22px}
+.gallery{justify-content:flex-end}
+.gallery img{max-width:100%;width:auto;max-height:200px;min-width:0}
+.gallery img:not(:only-child){width:100px;height:100px}
+.gallery:not(:last-child){margin-bottom:8px}
+#viewer{background:transparent;border:0;padding:0;outline:0}
+#viewer::backdrop{background:#041220e8}
+#viewer img{display:block;max-width:90vw;max-height:86dvh;cursor:zoom-out}
+#viewer button{width:34px;line-height:34px;font-size:22px}
+.user{position:relative}
+.user .body{width:fit-content;margin-left:auto}
+.user.compact .actions button{padding:5px}
+.user.compact .actions svg{width:15px;height:15px}
+.user:before{content:"";position:absolute;inset:-5px -6px -6px -18px;z-index:0}
+.user .body,.user .actions{position:relative}
+@media(hover:hover) and (pointer:fine){
+.user .actions{opacity:0;transition:opacity .14s}
+.user:hover .actions,.user:focus-within .actions{opacity:1}
+}
+.assistant .actions{display:flex;justify-content:flex-start}
+.writing .actions{display:flex}
+.satellite{position:fixed;pointer-events:none;left:50%;top:46%;width:0;height:0;will-change:transform,opacity;z-index:0}
+.satellite .beacon{left:0;top:0;width:calc(4 * var(--size));height:calc(4 * var(--size));margin:0;transform:translate(-50%,-50%) scale(.25);opacity:.65;transition:opacity .6s;box-shadow:0 0 14px #ffda8e99}
+.talking .satellite .beacon{opacity:.3}
+.assistant table{table-layout:fixed}
+.assistant :is(td,th):first-child{width:max(27%,7.5em)}

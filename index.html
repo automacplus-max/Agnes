@@ -7,11 +7,14 @@
 <button id="back" hidden>← Volver al chat anterior</button>
 <div id="messages" role="log" aria-label="Conversación" hidden></div>
 <div id="composer" role="group" aria-label="Escribir mensaje">
+<div id="tray"></div>
+<input type="file" id="files" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp">
+<button id="attach" title="Adjuntar imágenes" aria-label="Adjuntar imágenes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 11 11 20a5.7 5.7 0 0 1-8-8l9-9a4 4 0 0 1 5.7 5.7l-9 9a2.1 2.1 0 0 1-3-3l8-8"/></svg></button>
 <div id="prompt" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Mensaje para Agnes" data-hint="Pregúntale a Agnes…" enterkeyhint="send" autofocus></div>
 <button id="send" aria-label="Enviar" title="Enviar" type="button"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
 </div>
 <div id="status" role="status">Si este aviso permanece, descarga el archivo y ábrelo directamente en Chrome o Edge. Esta vista no inició el chat.</div>
-</main>
+</main><dialog id="viewer" aria-label="Imagen ampliada"><img alt=""><button aria-label="Cerrar">×</button></dialog>
 <div id="formats" role="toolbar" aria-label="Formato" hidden>
 <button data-mark="bold" title="Negrita · Ctrl+B"><b>B</b></button>
 <button data-mark="italic" title="Cursiva · Ctrl+I"><i>I</i></button>
@@ -20,7 +23,7 @@
 <button data-mark="removeFormat" title="Quitar formato">Tₓ</button>
 </div>
 <div id="more" hidden>
-<button data-act="retry">Reintentar</button>
+<button data-act="download">Descargar</button><button data-act="retry">Reintentar</button>
 <button data-act="branch">Seguir desde aquí en un nuevo chat</button>
 </div><div id="notice" role="status" hidden></div>
 <template id="answer">
