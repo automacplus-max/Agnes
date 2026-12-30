@@ -17,25 +17,27 @@ for(const url of ['http://127.0.0.1:4173/Octopus/',pathToFileURL('Agnes.html').h
  await p.waitForFunction(old=>document.querySelector('.beacon').getAttribute('cx')!==old,x)
  assert.equal(await p.locator('#far').evaluate(e=>e.parentNode.getAttribute('mask')),'url(#behind)')
  assert.equal(await p.locator('circle[r="230"][fill="none"]').count(),1)
- await p.click('#example')
+ const frames=await p.evaluate(async()=>{
+ const xs=[]
+ for(let i=0;i<12;i++){
+ await new Promise(requestAnimationFrame)
+ xs.push(document.querySelector('#near .beacon')?.getAttribute('cx'))
+ }
+ return new Set(xs).size
+ })
+ assert(frames>=10)
+ assert.equal(await p.locator('#tools,#clear,#transfer').count(),0)
+ await p.fill('#prompt','Hola')
+ await p.press('#prompt','Enter')
  await p.fill('#prompt','Chau')
- await p.press('#prompt','Enter')
- await p.fill('#prompt','1234')
  await p.click('#send')
- assert.deepEqual(await p.locator('article.assistant').allTextContents(),Array(3).fill('Mensaje recibido. Esta es una respuesta de prueba.'))
- await p.waitForFunction(()=>document.querySelector('#composer').getAnimations().length===0)
- const end=await p.locator('#composer').boundingBox()
- assert(end.y>box.y+100)
- await p.click('#clear')
+ assert.deepEqual(await p.locator('article.assistant').allTextContents(),['Mensaje recibido.','Mensaje recibido.'])
+ assert.equal(await p.locator('canvas').evaluate(e=>getComputedStyle(e).opacity),'1')
+ assert.equal(await p.locator('article.assistant').first().evaluate(e=>getComputedStyle(e,'::before').content),'none')
  await p.setViewportSize({width:390,height:840})
- await p.click('#bridge')
- await p.fill('#prompt','Mensaje manual')
+ await p.fill('#prompt','Otro')
  await p.click('#send')
- await p.click('#reply')
- await p.fill('#prompt','Respuesta manual')
- await p.press('#prompt','Enter')
- await p.locator('article.assistant').getByText('Respuesta manual').or(p.locator('article.assistant')).first().waitFor()
- assert.equal(await p.locator('article.assistant').innerText(),'Respuesta manual')
+ assert.equal(await p.locator('article.assistant').count(),3)
  await p.close()
 }
 for(const disableCanvas of [false,true]){
