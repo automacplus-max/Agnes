@@ -159,10 +159,117 @@ function anchor(turn){
 function finish(){
  if(active)active.complete()
 }
+function make(tag,text,cls){
+ const node=document.createElement(tag)
+ if(text!=null)node.textContent=text
+ if(cls)node.className=cls
+ return node
+}
+function row(text){
+ const label=make('label',null,'task')
+ const check=make('input');check.type='checkbox'
+ label.append(check,make('span',text))
+ return label
+}
+function progress(list){
+ const all=list.querySelectorAll('[type=checkbox]')
+ const n=Array.from(all).filter(x=>x.checked).length
+ list.querySelector('output').textContent=n+' de '+all.length+' completadas'
+ list.querySelector('progress').max=all.length
+ list.querySelector('progress').value=n
+}
+function checklist(items){
+ const card=make('div',null,'widget checklist')
+ const meter=make('progress')
+ meter.setAttribute('aria-label','Avance de la lista')
+ const lines=make('div',null,'tasks')
+ items.forEach(s=>lines.append(row(s)))
+ const add=make('form',null,'addTask')
+ const field=make('input');field.placeholder='Añadir una tarea';field.required=true;field.maxLength=400;field.setAttribute('aria-label',field.placeholder)
+ add.append(field,make('button','Añadir'))
+ card.append(make('output'),meter,lines,add);progress(card)
+ return card
+}
+function questionnaire(fields){
+ const form=make('form',null,'widget questionnaire')
+ for(const title of fields){
+ const label=make('label',title)
+ const select=/^(prioridad|urgencia)$/i.test(title)
+ const input=make(select?'select':'input')
+ input.name=title
+ if(select)for(const name of ['Normal','Alta','Baja'])input.append(new Option(name,name))
+ else{
+ input.type=/fecha|plazo/i.test(title)?'date':/^(e-?mail|correo electrónico)$/i.test(title)?'email':'text'
+ input.maxLength=500;input.placeholder='Escribe aquí'
+ }
+ input.required=true;label.append(input);form.append(label)
+ }
+ form.append(make('button','Guardar respuestas'))
+ return form
+}
+function interaction(question){
+ const q=question.trim(),fragment=document.createDocumentFragment()
+ const wantsForm=/\b(formulario|cuestionario|ficha para rellenar)s?\b/i.test(q)
+ const wantsList=/\b(check\s?list|lista de (tareas|pendientes|verificaci[oó]n|control|compras)|lista con (ticks|casillas)|lista interactiva)\b|^lista(?:\s*:|$)/i.test(q)
+ if(!wantsForm&&!wantsList)return null
+ const values=q.replace(/^[^:\n]*(?::|\n|$)/,'').split(/[,;\n]+/).map(s=>s.replace(/^\s*(?:[-*•]|\d+[.)])\s*/,'').trim()).filter(Boolean).slice(0,30)
+ const office=/aduan|embarque|buque|despacho|importaci[oó]n/i.test(q)
+ if(wantsForm){
+ const fields=values.length&&!wantsList?values:office?['Referencia','Cliente','Buque','Fecha de llegada']:['Objetivo','Responsable','Fecha límite','Prioridad']
+ fragment.append(make('h2',office?'Datos del embarque':'Formulario'),questionnaire(fields))
+ }
+ if(wantsList){
+ const items=values.length?values:office?['Revisar la factura comercial','Comparar la lista de empaque','Confirmar los datos del transporte']:['Definir el objetivo','Reunir la información','Revisar el resultado']
+ fragment.append(make(wantsForm?'h3':'h2','Lista de tareas'),checklist(items))
+ }
+ return fragment
+}
+log.addEventListener('change',e=>{
+ const list=e.target.closest('.checklist')
+ if(list)progress(list)
+})
+log.addEventListener('submit',e=>{
+ e.preventDefault()
+ const f=e.target
+ if(f.matches('.addTask')){
+ const field=f.querySelector('input'),list=f.closest('.checklist')
+ if(!field.value.trim())return
+ list.querySelector('.tasks').append(row(field.value.trim()));field.value='';progress(list);field.focus()
+ }else if(f.matches('.questionnaire')){
+ const summary=make('dl',null,'summary')
+ for(const field of f.querySelectorAll('input,select')){
+ if(!field.value.trim()){field.focus();return}
+ summary.append(make('dt',field.name),make('dd',field.value.trim()))
+ }
+ const edit=make('button','Editar respuestas')
+ edit.type='button';edit.className='editAnswers';summary.append(edit)
+ f.hidden=true;f.after(summary);notify('Guardado en este chat')
+ }
+})
+log.addEventListener('click',e=>{
+ if(e.target.closest('.editAnswers')){
+ const box=e.target.closest('.summary')
+ box.previousElementSibling.hidden=false;box.remove()
+ }
+})
+function snapshot(body){
+ const clone=body.cloneNode(true)
+ clone.querySelectorAll('form[hidden],.editAnswers,.addTask,progress').forEach(n=>n.remove())
+ for(const el of clone.querySelectorAll('.task')){
+ el.replaceWith(make('p',(el.firstChild.checked?'☑ ':'☐ ')+el.textContent))
+ }
+ for(const el of clone.querySelectorAll('.questionnaire')){
+ const dl=make('dl')
+ el.querySelectorAll('input,select').forEach(field=>dl.append(make('dt',field.name),make('dd',field.value)))
+ el.replaceWith(dl)
+ }
+ return clone
+}
+
 function answer(turn){
  const body=document.createElement('div'),a=article('assistant',body)
- const original=$('#answer').content
  const question=turn.firstChild.firstChild.innerText
+ const original=interaction(question)||$('#answer').content
  const complex=question.length>180||(question.match(/\?/g)||[]).length>1||question.split('\n').length>4
  turn.append(a);anchor(turn)
  a.classList.add('writing')
@@ -180,6 +287,7 @@ function answer(turn){
  if(node.nodeType===3){
  if(node.data.trim())chunks.push({parent,node})
  }else{
+ if(node.classList.contains("widget")){chunks.push({parent,clone:node});return}
  const clone=node.cloneNode(false)
  chunks.push({parent,clone})
  for(const child of node.childNodes)flatten(clone,child)
@@ -190,16 +298,26 @@ function answer(turn){
  function write(now){
  if(now<begin){frame=requestAnimationFrame(write);return}
  if(!i)body.replaceChildren()
- const delta=last?Math.min(36,now-last):10
+ const delta=last?Math.min(24,now-last):1
  last=now
- budget+=delta*.36
+ budget+=delta*1.55
  const limit=Math.floor(budget)
  while(i<chunks.length&&count<limit){
  const c=chunks[i]
  if(c.clone){c.parent.append(c.clone);i++;continue}
  if(!part){part=document.createTextNode('');offset=0;c.parent.append(part)}
  const piece=c.node.data.slice(offset,offset+limit-count)
- part.appendData(piece);count+=piece.length;offset+=piece.length
+ const tail=document.createDocumentFragment()
+ for(const letter of piece){
+ const glyph=make('span',letter,'glyph')
+ glyph.style.animationDelay=(-Math.max(0,limit-count)/1.55)+'ms'
+ tail.append(glyph);count+=letter.length
+ }
+ const batch=Array.from(tail.childNodes)
+ const dest=part
+ c.parent.append(tail)
+ setTimeout(()=>{dest.appendData(piece);batch.forEach(el=>el.remove())},95)
+ offset+=piece.length
  if(offset===c.node.length){part=null;i++}
  }
  if(i<chunks.length)frame=requestAnimationFrame(write)
@@ -260,6 +378,7 @@ function plain(body){
  document.body.append(box);const text=box.innerText;box.remove();return text
 }
 async function copy(body){
+ if(body.querySelector('.widget'))body=snapshot(body)
  const text=plain(body)||'Imagen adjunta'
  const photo=body.querySelector('img')
  if(photo&&!body.textContent.trim()&&body.querySelectorAll('img').length===1){
@@ -283,7 +402,7 @@ async function copy(body){
  notify('Mensaje copiado')
 }
 function download(msg){
- const html='<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Agnes</title><style>body{font:16px/1.6 system-ui;color:#162e45;max-width:700px;margin:4% auto;padding:20px;overflow-wrap:anywhere}img{max-width:100%;display:block;margin:8px auto}table{border-collapse:collapse}td,th{border:1px solid #bcc6ce;padding:8px}blockquote{border-left:3px solid #b69357;padding-left:16px}div{white-space:pre-wrap}</style><body>'+msg.firstChild.innerHTML+'</body></html>'
+ const html='<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Agnes</title><style>body{font:16px/1.6 system-ui;color:#162e45;max-width:700px;margin:4% auto;padding:20px;overflow-wrap:anywhere}img{max-width:100%;display:block;margin:8px auto}table{border-collapse:collapse}td,th{border:1px solid #bcc6ce;padding:8px}blockquote{border-left:3px solid #b69357;padding-left:16px}div{white-space:pre-wrap}</style><body>'+snapshot(msg.firstChild).innerHTML+'</body></html>'
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));a.download='Agnes-'+msg.classList[0]+'-'+Date.now()+'.html';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 log.onclick=e=>{

@@ -154,3 +154,19 @@ button:hover,#formats button[aria-pressed=true]{background:#ffffff18;color:#ffe0
 .talking .satellite .beacon{opacity:.3}
 .assistant table{table-layout:fixed}
 .assistant :is(td,th):first-child{width:max(27%,7.5em)}
+.glyph{animation:ink 85ms linear both}
+@keyframes ink{from{opacity:.15}to{opacity:1}}
+.widget,.summary{padding:18px;border-radius:16px;border:1px solid #d1b88647;background:#10283fd9;margin:12px 0}
+.widget input:not([type=checkbox]),.widget select{width:100%;min-width:0;font:inherit;border:1px solid #aec5d34f;border-radius:9px;background:#10253a;color:#fff;padding:10px 12px;outline-offset:3px}
+.widget button,.editAnswers{font-size:14px;background:#efd5a4;color:#142a40;font-weight:600;border-radius:10px;padding:10px 16px}
+.widget button:hover,.editAnswers:hover{background:#ffe6b6;color:#122840}
+.questionnaire{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.questionnaire label{font-size:14px;color:#f1e7d6;display:grid;gap:5px;min-width:0}
+.questionnaire button{justify-self:start;grid-column:1/-1}
+.checklist output{color:#f1d6a8;font-size:14px}
+.checklist progress{accent-color:#ebcd97;height:7px;width:100%;display:block;margin:8px 0 12px}
+.task{display:flex;gap:11px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #d7e2f31a;cursor:pointer}
+.task input{accent-color:#e9c688;width:18px;height:18px;margin:3px 0;flex-shrink:0}
+.task input:checked+span{text-decoration:line-through;opacity:.62}
+.addTask{display:flex;gap:8px;margin-top:15px}
+@media(max-width:560px){.questionnaire{grid-template-columns:1fr}.widget{padding:13px}.widget input,.widget select{font-size:16px!important}}
