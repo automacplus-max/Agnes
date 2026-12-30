@@ -87,10 +87,10 @@ function resize(){
   const key=Math.floor(y/pitch)*columns+Math.floor(x/pitch)
   let free=true
   for(let i=-1;i<=1&&free;i++)for(let k=-1;k<=1;k++){
-   const other=cells.get(key+i*columns+k)
-   if(other&&(x-other.x)**2+(y-other.y)**2<pitch*pitch){free=false;break}
+   const bucket=cells.get(key+i*columns+k)
+   if(bucket&&bucket.some(other=>(x-other.x)**2+(y-other.y)**2<pitch*pitch)){free=false;break}
   }
-  if(free){const point={x,y};cells.set(key,point);spare.push(point)}
+  if(free){const point={x,y};if(!cells.has(key))cells.set(key,[]);cells.get(key).push(point);spare.push(point)}
  }
  stars=spare.splice(0,Math.min(target,Math.ceil(spare.length*.8))).map(point=>{
   const s=star(point,clock);s.start-=rand()*s.life;return s
