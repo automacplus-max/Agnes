@@ -20,6 +20,11 @@ services:
     environment:
       AGNES_ENV: ${AGNES_ENV:-production}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-agnes}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-agnes}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in server/.env}
+      REGISTRATION_KEY: ${REGISTRATION_KEY:?Set REGISTRATION_KEY in server/.env}
+      MODEL_BASE_URL: ${MODEL_BASE_URL:-}
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+      MODEL_NAME: ${MODEL_NAME:-}
     depends_on:
       db:
         condition: service_healthy
