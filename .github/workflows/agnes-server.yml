@@ -20,7 +20,16 @@ jobs:
         working-directory: server
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4\n        with:\n          node-version: 22\n      - name: Validate desktop JavaScript\n        working-directory: .\n        run: node --check app.js\n      - name: Build desktop frontend\n        working-directory: .\n        run: npm install --no-package-lock && npm run build\n      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate desktop JavaScript
+        working-directory: .
+        run: node --check app.js
+      - name: Build desktop frontend
+        working-directory: .
+        run: npm install --no-package-lock && npm run build
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
