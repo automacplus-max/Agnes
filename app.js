@@ -283,7 +283,7 @@ async function restoreServerConversation(){
  if(!serverToken)return
  try{
   await serverRequest('/auth/me')
-  const conversations=await serverRequest('/conversations')
+  modelButton.textContent='Servidor conectado'\n  const conversations=await serverRequest('/conversations')
   if(!conversations.length)return
   const selected=conversations.find(item=>item.id===serverConversation)||conversations[0]
   serverConversation=selected.id;localStorage.setItem('agnes.conversationId',serverConversation)
