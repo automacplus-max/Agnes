@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from .auth import current_user, get_db
@@ -113,7 +113,7 @@ async def chat(payload: ChatRequest, user: User = Depends(current_user), db: Ses
     reply = await generate_reply(history)
     user_message = Message(conversation_id=conversation.id, role="user", content=payload.message.strip())
     assistant_message = Message(conversation_id=conversation.id, role="assistant", content=reply)
-    db.add_all([user_message, assistant_message])
+    conversation.updated_at = func.now()\n    db.add_all([user_message, assistant_message])
     db.commit()
     db.refresh(assistant_message)
     db.refresh(conversation)
