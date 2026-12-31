@@ -267,6 +267,69 @@ function snapshot(body){
 }
 
 const modelButton=$('#model')
+let serverUrl=localStorage.getItem('agnes.serverUrl')||'http://127.0.0.1:8000'
+let serverToken=localStorage.getItem('agnes.serverToken')||''
+let serverConversation=localStorage.getItem('agnes.conversationId')||''
+async function serverRequest(path,options={}){
+ const headers={'Content-Type':'application/json',...(options.headers||{})}
+ if(serverToken)headers.Authorization='Bearer '+serverToken
+ const response=await fetch(serverUrl.replace(/\/$/,'')+path,{...options,headers})
+ let data={}
+ try{data=await response.json()}catch{}
+ if(!response.ok)throw Error(data.detail||'Error de conexión con el servidor.')
+ return data
+}
+async function restoreServerConversation(){
+ if(!serverToken)return
+ try{
+  await serverRequest('/auth/me')
+  modelButton.textContent='Servidor conectado'
+  const conversations=await serverRequest('/conversations')
+  if(!conversations.length)return
+  const selected=conversations.find(item=>item.id===serverConversation)||conversations[0]
+  serverConversation=selected.id;localStorage.setItem('agnes.conversationId',serverConversation)
+  const messages=await serverRequest('/conversations/'+serverConversation+'/messages')
+  if(!messages.length)return
+  log.replaceChildren();log.hidden=false;document.body.classList.add('talking')
+  for(const item of messages)log.append(article(item.role==='assistant'?'assistant':'user',make('div',item.content,'nanoText')))
+  log.scrollTop=log.scrollHeight;modelButton.textContent='Servidor conectado'
+ }catch(error){
+  if(/Sesión no válida|Inicia sesión/i.test(error.message)){serverToken='';localStorage.removeItem('agnes.serverToken')}
+  notify(error.message)
+ }
+}
+async function configureServer(){
+ const enteredUrl=prompt('Dirección de tu servidor AGNES:',serverUrl)
+ if(!enteredUrl)return
+ serverUrl=enteredUrl.trim().replace(/\/$/,'')
+ try{const health=await fetch(serverUrl+'/health');if(!health.ok)throw Error()}catch{notify('No se pudo conectar con AGNES Server.');return}
+ const email=prompt('Correo de tu cuenta AGNES:')
+ if(!email)return
+ const password=prompt('Contraseña (mínimo 12 caracteres):')
+ if(!password)return
+ let token
+ if(confirm('¿Es la primera vez que creas tu cuenta en este servidor? Pulsa Aceptar para registrarla.')){
+  const setupKey=prompt('Clave REGISTRATION_KEY configurada en el servidor:')
+  if(!setupKey)return
+  try{
+   const response=await fetch(serverUrl+'/auth/register',{method:'POST',headers:{'Content-Type':'application/json','X-Agnes-Setup-Key':setupKey},body:JSON.stringify({email,password,setup_key:setupKey})})
+   const data=await response.json();if(!response.ok)throw Error(data.detail||'No se pudo crear la cuenta.')
+   token=data.access_token
+  }catch(error){notify(error.message);return}
+ }else{
+  try{
+   const response=await fetch(serverUrl+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})})
+   const data=await response.json();if(!response.ok)throw Error(data.detail||'No se pudo iniciar sesión.')
+   token=data.access_token
+  }catch(error){notify(error.message);return}
+ }
+ serverToken=token;localStorage.setItem('agnes.serverUrl',serverUrl);localStorage.setItem('agnes.serverToken',token)
+ serverConversation='';localStorage.removeItem('agnes.conversationId')
+ modelButton.textContent='Servidor conectado';notify('AGNES está conectada al servidor.')
+ await restoreServerConversation()
+}
+modelButton.onclick=configureServer
+if(serverToken){modelButton.textContent='Comprobando servidor…';restoreServerConversation()}
 const accepts=images=>({
  expectedInputs:[{type:'text',languages:['es']},...(images?[{type:'image'}]:[])],
  expectedOutputs:[{type:'text',languages:['es']}]
@@ -363,6 +426,22 @@ function nano(turn,body,a,question){
  generate().catch(err=>fail(err.name==='QuotaExceededError'?'El texto supera el contexto disponible. Prueba una consulta más corta.':'Chrome no pudo completar la respuesta. Revisa la disponibilidad del modelo y vuelve a intentarlo.'))
 }
 
+async function serverAnswer(turn,body,a,question){
+ let cancelled=false
+ active={complete(){cancelled=true;a.classList.remove('writing');active=null}}
+ body.classList.add('nanoText');body.textContent='Consultando el servidor…'
+ try{
+  const result=await serverRequest('/chat',{method:'POST',body:JSON.stringify({message:question,conversation_id:serverConversation||null})})
+  if(cancelled)return
+  serverConversation=result.conversation_id;localStorage.setItem('agnes.conversationId',serverConversation)
+  body.textContent=result.reply
+ }catch(error){
+  if(cancelled)return
+  body.textContent=error.message
+  if(/Sesión no válida|Inicia sesión/i.test(error.message)){serverToken='';localStorage.removeItem('agnes.serverToken');modelButton.textContent='Conectar servidor'}
+ }
+ a.classList.remove('writing');active=null
+}
 function answer(turn){
  const body=document.createElement('div'),a=article('assistant',body)
  const question=turn.firstChild.firstChild.innerText
@@ -370,6 +449,7 @@ function answer(turn){
  const complex=question.length>180||(question.match(/\?/g)||[]).length>1||question.split('\n').length>4
  turn.append(a);anchor(turn)
  a.classList.add('writing')
+ if(!original&&serverToken&&!turn.firstChild.querySelector('.gallery img')){serverAnswer(turn,body,a,question);return}
  if(!original)return nano(turn,body,a,question)
  let frame=0
  function complete(){
