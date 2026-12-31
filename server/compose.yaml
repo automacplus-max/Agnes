@@ -1,0 +1,30 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-agnes}
+      POSTGRES_USER: ${POSTGRES_USER:-agnes}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in server/.env}
+    volumes:
+      - agnes_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agnes} -d ${POSTGRES_DB:-agnes}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    restart: unless-stopped
+    environment:
+      AGNES_ENV: ${AGNES_ENV:-production}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-agnes}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-agnes}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${AGNES_BIND:-127.0.0.1}:${AGNES_PORT:-8000}:8000"
+
+volumes:
+  agnes_postgres:
