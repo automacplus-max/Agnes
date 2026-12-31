@@ -13,8 +13,8 @@ Backend foundation for the Agnes desktop application. The service is intentional
 ## Start locally
 
 1. Copy `.env.example` to `.env`.
-2. Set `POSTGRES_PASSWORD` to a long random password.
-3. Run `docker compose up --build -d` from this directory.
+2. Set `POSTGRES_PASSWORD` to a long random alphanumeric password (letters and numbers only, to avoid URL-encoding issues).
+3. Run `docker compose up --build -d` from this directory. The API container applies the versioned database migrations before starting.
 4. Check `http://127.0.0.1:8000/health` and `http://127.0.0.1:8000/ready`.
 
 ## Important security boundary
