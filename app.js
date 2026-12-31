@@ -273,7 +273,7 @@ let serverConversation=localStorage.getItem('agnes.conversationId')||''
 async function serverRequest(path,options={}){
  const headers={'Content-Type':'application/json',...(options.headers||{})}
  if(serverToken)headers.Authorization='Bearer '+serverToken
- const response=await fetch(serverUrl.replace(/\\/$/,'')+path,{...options,headers})
+ const response=await fetch(serverUrl.replace(/\/$/,'')+path,{...options,headers})
  let data={}
  try{data=await response.json()}catch{}
  if(!response.ok)throw Error(data.detail||'Error de conexión con el servidor.')
@@ -300,7 +300,7 @@ async function restoreServerConversation(){
 async function configureServer(){
  const enteredUrl=prompt('Dirección de tu servidor AGNES:',serverUrl)
  if(!enteredUrl)return
- serverUrl=enteredUrl.trim().replace(/\\/$/,'')
+ serverUrl=enteredUrl.trim().replace(/\/$/,'')
  try{const health=await fetch(serverUrl+'/health');if(!health.ok)throw Error()}catch{notify('No se pudo conectar con AGNES Server.');return}
  const email=prompt('Correo de tu cuenta AGNES:')
  if(!email)return
@@ -448,7 +448,8 @@ function answer(turn){
  const complex=question.length>180||(question.match(/\?/g)||[]).length>1||question.split('\n').length>4
  turn.append(a);anchor(turn)
  a.classList.add('writing')
- if(!original&&serverToken&&!turn.firstChild.querySelector('.gallery img')){serverAnswer(turn,body,a,question);return}\n if(!original)return nano(turn,body,a,question)
+ if(!original&&serverToken&&!turn.firstChild.querySelector('.gallery img')){serverAnswer(turn,body,a,question);return}
+ if(!original)return nano(turn,body,a,question)
  let frame=0
  function complete(){
  cancelAnimationFrame(frame)
