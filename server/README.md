@@ -1,30 +1,44 @@
 # Agnes Server
 
-Backend foundation for the Agnes desktop application. The service is intentionally separate from the Tauri frontend so the model provider, memory system, and infrastructure can evolve without replacing the interface.
+Private backend for the Agnes desktop application. The service is separate from the Tauri frontend so authentication, memory, model providers, and infrastructure can evolve independently.
 
-## Included in this first step
+## Included
 
-- FastAPI service with health and database-readiness endpoints.
-- PostgreSQL 17 database in Docker Compose.
-- Initial relational schema for users, conversations, and messages.
-- User ownership on conversations, ready for authenticated multi-user access.
-- API binds to localhost by default. No public access is enabled.
+- FastAPI API and PostgreSQL 17 in Docker Compose.
+- Password hashing with Argon2 and signed bearer tokens.
+- Registration protected by a setup key; login and current-user endpoint.
+- User-scoped conversation and message retrieval.
+- Chat endpoint backed by any OpenAI-compatible chat-completions provider.
+- Alembic migration for the initial user/conversation/message schema.
+- API bound to localhost by default.
 
-## Start locally
+## Configure and start
 
 1. Copy `.env.example` to `.env`.
-2. Set `POSTGRES_PASSWORD` to a long random alphanumeric password (letters and numbers only, to avoid URL-encoding issues).
-3. Run `docker compose up --build -d` from this directory. The API container applies the versioned database migrations before starting.
-4. Check `http://127.0.0.1:8000/health` and `http://127.0.0.1:8000/ready`.
+2. Replace `POSTGRES_PASSWORD`, `JWT_SECRET`, and `REGISTRATION_KEY` with three different long random alphanumeric values.
+3. Configure `MODEL_BASE_URL` and `MODEL_NAME`. The URL is the provider's OpenAI-compatible base URL ending before `/chat/completions`. `MODEL_API_KEY` may be blank for local Ollama.
+4. Run `docker compose up --build -d` from this directory.
+5. Check `http://127.0.0.1:8000/health` and `http://127.0.0.1:8000/ready`.
 
-## Important security boundary
+For Ollama running on the same Windows host, use `http://host.docker.internal:11434/v1` as `MODEL_BASE_URL`, and set `MODEL_NAME` to the exact model tag installed in Ollama. Ensure Ollama is running and reachable from Docker.
 
-This foundation does not expose chat, registration, login, or memory endpoints yet. Do not expose port 8000 to the internet. Before connecting the desktop app or deploying publicly, implement authentication, per-user authorization, HTTPS, secret management, migrations, rate limits, and automated tests.
+## API
 
-## Planned layers
+- `POST /auth/register`: requires setup key in both JSON body and `X-Agnes-Setup-Key` header.
+- `POST /auth/login`: returns a bearer token.
+- `GET /auth/me`: current account.
+- `GET /conversations`: current user's conversations.
+- `GET /conversations/{id}/messages`: messages for a conversation owned by the current user.
+- `POST /chat`: sends a text message, persists user and assistant messages, and returns the reply. Pass `conversation_id` to continue a conversation.
 
-1. Authentication and user-scoped conversation persistence.
-2. Model-provider interface (local or hosted) with streaming responses.
-3. Long-term memory with explicit user controls and retrieval.
-4. Tool execution with permission checks and audit logs.
-5. Optional GPU workers for fine-tuning and model experiments.
+Passwords must contain at least 12 characters. Access tokens expire after 14 days by default.
+
+## Security and current limitations
+
+Do not expose port 8000 publicly. This first API is intended for a private local test. Before public deployment, add HTTPS/reverse proxy, rate limiting, request-size limits, secret rotation, backup/restore, monitoring, and stronger account recovery controls. Registration currently remains available to anyone who knows the setup key. The desktop client stores its bearer token locally; use only on a trusted machine.
+
+Image messages, streaming responses, tool execution, and semantic long-term memory retrieval are not implemented yet. Conversation history is persisted and supplied to the model as short-term chat context.
+
+## Development
+
+Install with `pip install -e ".[dev]"` from this directory. Run `pytest` after adding tests. Database migrations run automatically when the API container starts.
